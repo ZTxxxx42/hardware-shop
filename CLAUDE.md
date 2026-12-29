@@ -70,7 +70,8 @@ core/       config(pydantic-settings)、db(SessionLocal)、deps(依赖注入)、
 - **分级价格**:游客看零售价;会员按 `level_code`(retail/wholesale/vip)取 `product_price`,无则回退 `retail_price`;购物车价格不落库,下单时按等级实时锁定。
 - **订单状态机**:待支付→已支付/已取消;已支付→已发货→已完成。非法流转由 `domain/order_state.py` 拒绝。
 - **支付回调幂等**:`payment(order_id, channel)` 唯一约束 + 状态机 + 数据库事务。
-- **库存**:下单预占扣减、取消回补;支付回调不二次扣减。
+- **库存与超时回收**:下单预占扣减、取消回补;支付回调不二次扣减;内置 `scripts/expire_orders.py` 与 `order-expirer` 容器定时回收超时未支付订单（默认 30 分钟）。
+- **商品图片上传**:`POST /api/admin/uploads/image`（PNG/JPEG/WebP 校验，上限 5MB）存至 `uploads/`，由 FastAPI `/uploads`（开发）或 Nginx `/uploads/` + `uploads_data` 卷（Docker）托管；前端兼容上传 URL 与存量 slug。
 - **微信登录**:`POST /api/auth/wechat/login`(code → jscode2session → openid/unionid,`services/wechat.py`);`session_key` 不下发;未配置 AppID/AppSecret 时安全失败返回不可用。
 - **账号注销**:`POST /api/member/account-deletion` 记录 `deletion_status=PENDING`,不物理删除。
 - **订单物流**:发货 `PATCH /admin/orders/{id}/ship` 必填 `carrier`/`tracking_no`;订单存 `remark/carrier/tracking_no/shipped_at`。
@@ -78,8 +79,8 @@ core/       config(pydantic-settings)、db(SessionLocal)、deps(依赖注入)、
 
 ### 前端三端
 
-- `shop-web`(Web 买家端):游客浏览 + 会员购物车/下单/订单中心;axios + token 拦截。
-- `admin-web`(Web 管理端):商品/分类/价格/客户/订单/支付流水管理;`vite base='/admin/'`,路由 `createWebHistory('/admin/')`,登录后 `role=admin`。
+- `shop-web`(Web 买家端):游客浏览 + 会员购物车/下单/订单中心;axios + token 拦截;Element Plus 按需引入 + Vite `manualChunks` 拆包。
+- `admin-web`(Web 管理端):商品/分类/价格/客户/订单/支付流水管理;`vite base='/admin/'`,路由 `createWebHistory('/admin/')`,登录后 `role=admin`;Vite `manualChunks` 拆包。
 - `mp-shop`(小程序买家端):uni-app 复用 shop-web 的 API 逻辑与品牌素材,`uni.request` 替代 axios;`pages.json`/`manifest.json` 在 `src/` 下;tabBar 图标与页面图片**必须用 PNG**(小程序 `<image>` 不支持 SVG)。
 
 ### 小程序未登录引导(mp-shop 特有)
@@ -90,15 +91,15 @@ core/       config(pydantic-settings)、db(SessionLocal)、deps(依赖注入)、
 
 ### 文档(`docs/`)
 
-`docs/README.md` 是总纲与文档索引。子目录:`architecture`、`api`、`database`、`business`、`frontend`、`testing`、`deployment`。根目录另有 `小程序项目档案.md`(小程序进度/提审记录)。**约定:项目代码变动后需同步更新对应 docs 文档。**
+根目录 `README.md` 是仓库门面,`docs/README.md` 是文档总纲与索引。子目录:`architecture`、`api`（含 `openapi.json`）、`database`、`business`、`frontend`、`testing`、`deployment`。根目录另有 `小程序项目档案.md`(小程序进度/提审记录)。**约定:项目代码变动后需同步更新对应 docs 文档。**
 
 ## 关键约定
 
-- 后端依赖在 conda 环境「五金商贸」(路径 `C:\Users\朱涛\.conda\envs\五金商贸`),不要用全局 Python。
+- 后端本地开发与测试可使用 `backend/.venv`（`pip install -r requirements-dev.txt`）或 conda 环境「五金商贸」,密码哈希已迁移至原生 `bcrypt`。
 - 前端 API 地址通过 `VITE_API_BASE_URL` 环境变量配置,本地开发默认 `http://127.0.0.1:8000`;Docker 同源部署默认 `/`(由 `deploy/nginx.Dockerfile` 构建参数注入)。
 - 品牌名统一为「恒泰五金」;logo 图片在 `src/assets/brand/logo.png`(Web)/ `src/static/brand/logo.png`(小程序)。
 - 端口:后端 8000、shop-web 5173、admin-web 5174、mp-shop h5 5175。CORS 白名单含 localhost 与 127.0.0.1 的 5173/5174/5175。
 - 金额/价格用字符串 Decimal 传输,前端仅展示,不做浮点运算。
-- 商品图 `main_image` 字段存 slug,前端映射到本地 PNG(如 `bolt`→`/static/products/bolt.png`)。
+- 商品图 `main_image` 字段兼容上传 URL（`/uploads/...` 或 `https://...`）与存量本地 PNG slug（如 `bolt`→`/static/products/bolt.png`）。
 - 微信小程序真机联调:导入 `frontend/mp-shop/dist/build/mp-weixin`;本地需在微信开发者工具「详情→本地设置」勾选「不校验合法域名」;本地 API 地址用 `frontend/mp-shop/.env.production.local` 覆盖(已 gitignore),正式上线用 HTTPS 备案域名。
 - 微信 AppID/AppSecret、商户号/证书等敏感值不入库、不写代码,由 `.env`/私密配置注入。
