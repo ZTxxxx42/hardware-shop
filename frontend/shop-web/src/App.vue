@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import { ElConfigProvider } from 'element-plus'
+import zhCn from 'element-plus/es/locale/lang/zh-cn'
 import SiteHeader from '@/components/layout/SiteHeader.vue'
 import SiteFooter from '@/components/layout/SiteFooter.vue'
 import MobileTabbar from '@/components/layout/MobileTabbar.vue'
@@ -15,15 +17,17 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="app-shell">
-    <a class="skip-link" href="#main-content">跳到主要内容</a>
-    <SiteHeader />
-    <main id="main-content" class="page-main">
-      <RouterView />
-    </main>
-    <SiteFooter />
-    <MobileTabbar />
-  </div>
+  <ElConfigProvider :locale="zhCn">
+    <div class="app-shell">
+      <a class="skip-link" href="#main-content">跳到主要内容</a>
+      <SiteHeader />
+      <main id="main-content" class="page-main">
+        <RouterView />
+      </main>
+      <SiteFooter />
+      <MobileTabbar />
+    </div>
+  </ElConfigProvider>
 </template>
 
 <style scoped>

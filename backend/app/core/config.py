@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     # 订单超时未支付自动取消并回补预占库存（分钟）
     order_unpaid_expire_minutes: int = 30
 
+    # 商品图片上传本地存储目录（生产通过 Docker Volume 与 Nginx 共享，后续可替换为 OSS/COS）
+    upload_dir: str = "uploads"
+    upload_max_size_bytes: int = 5 * 1024 * 1024
+
     # 支付网关占位(MVP 联调时替换为真实商户配置)
     wechat_pay_api_v3_key: str = ""
     alipay_app_private_key: str = ""

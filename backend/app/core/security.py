@@ -1,4 +1,4 @@
-"""安全:JWT 生成/校验 + bcrypt 密码哈希。
+"""安全:JWT 生成/校验 + 原生 bcrypt 密码哈希。
 
 JWT 无状态认证(架构设计.md 第 5 节):payload 携带 sub/role/level_code。
 """
@@ -8,14 +8,12 @@ import datetime as dt
 from dataclasses import dataclass
 from typing import Any
 
+import bcrypt
 import jwt
-from passlib.context import CryptContext
 
 from app.core.config import settings
 
 ALGORITHM = settings.jwt_algorithm
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 
 @dataclass(frozen=True)
@@ -30,14 +28,18 @@ class AuthUser:
 
 
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    """使用原生 bcrypt 生成 $2b$ 密码哈希（与历史 passlib[bcrypt] 哈希完全兼容）。"""
+    hashed = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt())
+    return hashed.decode("utf-8")
 
 
 def verify_password(plain: str, hashed: str) -> bool:
+    """校验明文密码与 bcrypt 哈希，格式非法时安全返回 False。"""
+    if not plain or not hashed:
+        return False
     try:
-        return pwd_context.verify(plain, hashed)
-    except ValueError:
-        # 哈希格式非法时按校验失败处理,避免 500
+        return bcrypt.checkpw(plain.encode("utf-8"), hashed.encode("utf-8"))
+    except (ValueError, TypeError):
         return False
 
 

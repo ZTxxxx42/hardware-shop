@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Identity, MetaData, func
+from sqlalchemy import BigInteger, DateTime, Identity, Integer, MetaData, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 # 统一约束/索引命名约定：Alembic autogenerate 与手写迁移产物保持同名。
@@ -25,10 +25,12 @@ class Base(DeclarativeBase):
 
 
 class IntPkMixin:
-    """BIGINT 自增主键（GENERATED ALWAYS AS IDENTITY）。"""
+    """BIGINT 自增主键（PostgreSQL 使用 GENERATED ALWAYS AS IDENTITY，SQLite 单测兼容 INTEGER 自增）。"""
 
     id: Mapped[int] = mapped_column(
-        BigInteger, Identity(always=True), primary_key=True
+        BigInteger().with_variant(Integer, "sqlite"),
+        Identity(always=True),
+        primary_key=True,
     )
 
 

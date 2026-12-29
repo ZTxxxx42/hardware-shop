@@ -22,8 +22,12 @@ const artwork: Record<string, string> = {
   wrench: wrenchUrl,
 }
 const source = computed(() => {
-  const slug = props.slug?.trim().toLowerCase()
-  return (slug && artwork[slug]) || placeholderUrl
+  const raw = props.slug?.trim()
+  if (!raw) return placeholderUrl
+  if (raw.startsWith('/') || raw.startsWith('http://') || raw.startsWith('https://')) {
+    return raw
+  }
+  return artwork[raw.toLowerCase()] || placeholderUrl
 })
 </script>
 

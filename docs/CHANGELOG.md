@@ -2,6 +2,17 @@
 
 本文件基于 git 历史（`git log`）整理。项目尚未打 tag，版本号为规划值；每条记录含日期与提交摘要，可对应到具体提交。
 
+## [0.1.2] - 2026-12-29
+
+全面落实架构待办与测试验证（关闭 Issues #44–#50）：
+
+- **security(backend)**：将密码哈希从停更的 `passlib[bcrypt]` 迁移至原生 `bcrypt`（#44），解除 `bcrypt==4.0.1` 锁死，保持 `$2b$` 哈希向后兼容。
+- **feat(backend/deploy/frontend)**：新增管理员图片上传接口 `POST /api/admin/uploads/image`（MIME + 魔数 + 5MB 校验）、FastAPI `/uploads` 静态挂载、Docker `uploads_data` 共享卷与 Nginx `/uploads/` 路由，买家端 `ProductArtwork.vue` 同步支持上传 URL 与存量 slug（#45）。
+- **ops(deploy)**：`docker-compose.yml` 新增 `order-expirer` 定时回收 sidecar 容器（每 5 分钟执行 `python -m scripts.expire_orders`，#48）；新增 PostgreSQL 定时备份脚本 `deploy/backup-db.sh` 与 Alembic `0003` `pg_trgm` GIN 搜索索引迁移（#49）。
+- **perf(frontend)**：`shop-web` 接入 `unplugin-vue-components` + `unplugin-auto-import` 按需引入 Element Plus，`element-plus` CSS 由 `363.29 kB` 降至 `96.24 kB`（压缩 73%，#50）。
+- **dx(api)**：新增 `backend/scripts/export_openapi.py` 并导出 `docs/api/openapi.json`，供三端生成共享 TypeScript 类型（#47）。
+- **fix(db/test)**：`IntPkMixin` 增加 SQLite `Integer` variant 兼容，补齐 21 项后端单元测试全部通过（21 passed）。
+
 ## [0.1.1] - 2026-12-29
 
 架构审查与稳定性/安全优化：

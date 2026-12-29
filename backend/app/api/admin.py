@@ -5,12 +5,16 @@ MVP 后台 CRUD 为无跨实体业务规则的简单持久化,直接在路由内
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, File, Query, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.deps import get_db, require_admin
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import BusinessError, NotFoundError
 from app.models import (  # 由 database agent 提供
     Category,
     Order,
@@ -235,3 +239,45 @@ def list_payments(
         stmt = stmt.where(Payment.status == status)
     rows = db.scalars(stmt.order_by(Payment.id.desc()).offset(offset).limit(limit)).all()
     return [PaymentOut.model_validate(r) for r in rows]
+
+
+# ---------- 图片上传 ----------
+
+_ALLOWED_IMAGE_TYPES: dict[str, str] = {
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/webp": ".webp",
+}
+
+
+def _detect_image_ext(data: bytes) -> str | None:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+@router.post("/uploads/image", status_code=201)
+async def upload_product_image(file: UploadFile = File(...)) -> dict[str, str]:
+    """上传商品图片（校验 MIME 与魔数，支持 PNG/JPEG/WebP，默认上限 5MB）。"""
+    if file.content_type not in _ALLOWED_IMAGE_TYPES:
+        raise BusinessError("仅支持 PNG、JPEG、WebP 格式图片")
+
+    content = await file.read(settings.upload_max_size_bytes + 1)
+    if not content:
+        raise BusinessError("上传图片不能为空")
+    if len(content) > settings.upload_max_size_bytes:
+        raise BusinessError("图片体积超过上限（最大 5MB）")
+
+    ext = _detect_image_ext(content)
+    if ext is None:
+        raise BusinessError("文件内容与图片格式不匹配")
+
+    upload_dir = Path(settings.upload_dir)
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    filename = f"{uuid4().hex}{ext}"
+    (upload_dir / filename).write_bytes(content)
+    return {"filename": filename, "url": f"/uploads/{filename}"}

@@ -7,13 +7,21 @@
 .DS_Store
 Thumbs.db
 
-# 依赖与构建产物（技术栈确定后补充）
+# 依赖与构建产物
 node_modules/
 dist/
 build/
 __pycache__/
 *.pyc
+.venv/
+.pytest_cache/
 .env
+backend/uploads/
+deploy/backups/
+
+# 前端自动生成的类型声明
+frontend/*/components.d.ts
+frontend/*/auto-imports.d.ts
 
 # 微信开发者工具私有配置
 project.private.config.json
