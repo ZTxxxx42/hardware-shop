@@ -10,6 +10,16 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.config import settings
 
-engine = create_engine(settings.database_url, pool_pre_ping=True)
+_is_sqlite = settings.database_url.startswith("sqlite")
+_engine_kwargs: dict[str, object] = {"pool_pre_ping": True}
+if not _is_sqlite:
+    # 生产 PostgreSQL 连接池参数；SQLite 测试环境跳过以免报错
+    _engine_kwargs.update(
+        pool_size=10,
+        max_overflow=20,
+        pool_recycle=1800,
+    )
+
+engine = create_engine(settings.database_url, **_engine_kwargs)
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False, expire_on_commit=False)

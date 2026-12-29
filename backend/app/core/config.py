@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     wechat_mp_jscode2session_url: str = "https://api.weixin.qq.com/sns/jscode2session"
     wechat_mp_timeout_seconds: float = 5.0
 
+    # 订单超时未支付自动取消并回补预占库存（分钟）
+    order_unpaid_expire_minutes: int = 30
+
     # 支付网关占位(MVP 联调时替换为真实商户配置)
     wechat_pay_api_v3_key: str = ""
     alipay_app_private_key: str = ""

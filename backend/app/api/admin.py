@@ -6,7 +6,7 @@ MVP 后台 CRUD 为无跨实体业务规则的简单持久化,直接在路由内
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db, require_admin
@@ -101,7 +101,7 @@ def list_products(
     db: Session = Depends(get_db),
 ) -> PageResult[ProductBrief]:
     stmt = select(Product)
-    total = len(db.scalars(stmt).all())
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(Product.id).offset((page - 1) * page_size).limit(page_size)).all()
     return PageResult(total=total, items=[_admin_brief(p) for p in rows])
 
@@ -184,8 +184,16 @@ def set_customer_level(
 # ---------- 订单 ----------
 
 @router.get("/orders", response_model=list[OrderBrief])
-def list_orders(db: Session = Depends(get_db)) -> list[OrderBrief]:
-    rows = db.scalars(select(Order).order_by(Order.id.desc())).all()
+def list_orders(
+    status: str | None = Query(None, max_length=32),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+) -> list[OrderBrief]:
+    stmt = select(Order)
+    if status:
+        stmt = stmt.where(Order.status == status)
+    rows = db.scalars(stmt.order_by(Order.id.desc()).offset(offset).limit(limit)).all()
     return [
         OrderBrief(
             id=o.id,
@@ -216,6 +224,14 @@ def ship_order(
 # ---------- 支付流水 ----------
 
 @router.get("/payments", response_model=list[PaymentOut])
-def list_payments(db: Session = Depends(get_db)) -> list[PaymentOut]:
-    rows = db.scalars(select(Payment).order_by(Payment.id.desc())).all()
+def list_payments(
+    status: str | None = Query(None, max_length=16),
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
+    db: Session = Depends(get_db),
+) -> list[PaymentOut]:
+    stmt = select(Payment)
+    if status:
+        stmt = stmt.where(Payment.status == status)
+    rows = db.scalars(stmt.order_by(Payment.id.desc()).offset(offset).limit(limit)).all()
     return [PaymentOut.model_validate(r) for r in rows]

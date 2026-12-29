@@ -4,6 +4,7 @@ from __future__ import annotations
 import secrets
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -52,9 +53,13 @@ def register(db: Session, payload: RegisterRequest) -> TokenResponse:
         phone=payload.phone,
     )
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise BusinessError("用户名已存在") from exc
     db.refresh(user)
-    # TODO: 会员等级由后台指定(架构设计.md 7.1「固定 3 级、后台人工指定」),
+    # 会员等级由后台指定(架构设计.md 7.1「固定 3 级、后台人工指定」),
     # 注册时不创建 member_profile,level_code 为空 → 价格回退零售价,符合 3.2。
     return _issue_token(user)
 

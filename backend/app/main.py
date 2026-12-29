@@ -4,18 +4,36 @@
 """
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 
 from app.api.router import api_router
 from app.core.config import settings
+from app.core.db import engine
 from app.core.exceptions import AppError
+
+_WEAK_SECRET_KEYS = {"", "change-me", "please-change-me"}
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if not settings.debug and (
+        settings.secret_key.strip() in _WEAK_SECRET_KEYS or len(settings.secret_key.strip()) < 16
+    ):
+        raise RuntimeError(
+            "生产环境(DEBUG=false)禁止使用默认或过短的 SECRET_KEY，请在环境变量中配置至少 16 位随机密钥"
+        )
+    yield
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title=settings.app_name, debug=settings.debug)
+    app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
@@ -42,8 +60,13 @@ def create_app() -> FastAPI:
         )
 
     @app.get("/healthz", tags=["健康检查"])
-    def healthz() -> dict[str, str]:
-        return {"status": "ok"}
+    def healthz() -> JSONResponse:
+        try:
+            with engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+        except Exception:
+            return JSONResponse(status_code=503, content={"status": "degraded", "db": "unavailable"})
+        return JSONResponse(status_code=200, content={"status": "ok", "db": "ok"})
 
     return app
 

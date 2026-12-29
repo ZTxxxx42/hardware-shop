@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
@@ -25,8 +25,9 @@ from app.schemas.catalog import (
     ProductSpecOut,
 )
 from app.schemas.common import PageResult
+from app.services.common import batch_price_map
 
-ON_SALE_STATUS = "ON_SALE"  # TODO: 与 database agent 的 product.status 枚举对齐
+ON_SALE_STATUS = "ON_SALE"
 
 
 def list_categories(db: Session) -> list[CategoryOut]:
@@ -39,11 +40,11 @@ def _price_map(db: Session, product_id: int) -> dict[str, Decimal]:
     return {r.level_code: r.price for r in rows}
 
 
-def _effective_price(db: Session, product: Product, level_code: str | None) -> Decimal:
-    return resolve_product_price(product.retail_price, level_code, _price_map(db, product.id))
-
-
-def _to_brief(db: Session, product: Product, level_code: str | None) -> ProductBrief:
+def _to_brief(
+    product: Product,
+    level_code: str | None,
+    price_map: dict[str, Decimal],
+) -> ProductBrief:
     return ProductBrief(
         id=product.id,
         category_id=product.category_id,
@@ -51,7 +52,7 @@ def _to_brief(db: Session, product: Product, level_code: str | None) -> ProductB
         model=product.model,
         main_image=product.main_image,
         retail_price=product.retail_price,
-        price=_effective_price(db, product, level_code),
+        price=resolve_product_price(product.retail_price, level_code, price_map),
         stock=product.stock,
         status=product.status,
     )
@@ -72,10 +73,10 @@ def list_products(
     if keyword:
         stmt = stmt.where(Product.name.ilike(f"%{keyword}%"))
 
-    # MVP 简化:先取 total 再取分页;量大时用 count() 子查询优化
-    total = len(db.scalars(stmt).all())
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(Product.id).offset((page - 1) * page_size).limit(page_size)).all()
-    items = [_to_brief(db, p, level_code) for p in rows]
+    price_maps = batch_price_map(db, [p.id for p in rows]) if level_code else {}
+    items = [_to_brief(p, level_code, price_maps.get(p.id, {})) for p in rows]
     return PageResult(total=total, items=items)
 
 
@@ -85,12 +86,13 @@ def get_product(db: Session, user: AuthUser | None, product_id: int) -> ProductD
         raise NotFoundError("商品不存在")
 
     level_code = user.level_code if user else None
-    brief = _to_brief(db, product, level_code)
+    prices = db.scalars(select(ProductPrice).where(ProductPrice.product_id == product_id)).all()
+    price_map = {p.level_code: p.price for p in prices}
+    brief = _to_brief(product, level_code, price_map)
     images = db.scalars(
         select(ProductImage).where(ProductImage.product_id == product_id).order_by(ProductImage.sort)
     ).all()
     specs = db.scalars(select(ProductSpec).where(ProductSpec.product_id == product_id)).all()
-    prices = db.scalars(select(ProductPrice).where(ProductPrice.product_id == product_id)).all()
 
     # 分级价格仅管理员可见,避免游客/会员看到其他等级价
     level_prices = (

@@ -2,6 +2,20 @@
 
 本文件基于 git 历史（`git log`）整理。项目尚未打 tag，版本号为规划值；每条记录含日期与提交摘要，可对应到具体提交。
 
+## [0.1.1] - 2026-12-29
+
+架构审查与稳定性/安全优化：
+
+- **feat(backend)**：新增超时未支付订单自动取消与预占库存回补用例 `cancel_expired_orders` 及幂等脚本 `backend/scripts/expire_orders.py`，配置项 `order_unpaid_expire_minutes`（默认 30 分钟）。
+- **fix(backend)**：修复 `core/deps.py` 畸形 JWT `sub` 可能触发 500 的问题（统一返回 401），并使用 `joinedload(User.profile)` 消除每次鉴权的额外懒加载 SQL。
+- **perf(backend)**：`core/db.py` 为 PostgreSQL 显式配置连接池（`pool_size=10, max_overflow=20, pool_recycle=1800`），保持 SQLite 测试兼容。
+- **refactor(backend)**：将 `_batch_price_map` 抽离至 `services/common.py`，消除 `catalog.py` 与 `order.py` 的重复代码。
+- **perf(backend)**：`api/admin.py` 为后台订单列表与支付流水列表增加向后兼容的 `status` 筛选与 `limit`/`offset` 分页参数。
+- **test(backend)**：新增超时订单自动取消/库存回补幂等测试与畸形 JWT 鉴权测试。
+- **perf(frontend)**：`shop-web` 与 `admin-web` 新增 Vite `manualChunks` 拆包策略（分离 `vue-vendor`、`element-plus`、`axios`），缩小入口 chunk 体积并提升长缓存命中率。
+- **ops(deploy)**：`backend/Dockerfile` 支持 `UVICORN_WORKERS` 环境变量多进程启动（默认 2）；`deploy/nginx.conf` 新增 `/api/auth/` 与 `/api/orders` 基础限流规则。
+- **docs**：新增 `docs/architecture/优化与待办清单.md`，记录已完成改动与待提交 GitHub Issues 的后续项。
+
 ## [0.1.0] - 2026-11-13
 
 首个 MVP 开发版本：完成后端 FastAPI 分层脚手架、PostgreSQL 数据层、三个前端（买家端 Web、管理端 Web、买家端小程序）与配套文档。

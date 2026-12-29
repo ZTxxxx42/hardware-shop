@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 import datetime as dt
-import random
+import secrets
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -25,7 +25,6 @@ from app.models import (  # 由 database agent 提供
     OrderItem,
     Payment,
     Product,
-    ProductPrice,
 )
 from app.schemas.order import (
     OrderBrief,
@@ -35,16 +34,12 @@ from app.schemas.order import (
     OrderShipRequest,
 )
 from app.schemas.payment import PaymentOut
-from app.services.common import calculate_freight
+from app.services.common import batch_price_map, calculate_freight
 
 
 def _gen_order_no() -> str:
-    return f"SO{dt.datetime.now().strftime('%Y%m%d%H%M%S%f')}{random.randint(1000, 9999)}"
-
-
-def _price_map(db: Session, product_id: int) -> dict[str, Decimal]:
-    rows = db.scalars(select(ProductPrice).where(ProductPrice.product_id == product_id)).all()
-    return {r.level_code: r.price for r in rows}
+    now = dt.datetime.now(dt.timezone.utc)
+    return f"SO{now.strftime('%Y%m%d%H%M%S%f')}{secrets.randbelow(9000) + 1000}"
 
 
 def _address_snapshot(order: Order) -> dict[str, str]:
@@ -93,19 +88,34 @@ def create_order(db: Session, user: AuthUser, payload: OrderCreate) -> OrderDeta
     if address is None or address.user_id != user.id:
         raise BusinessError("收货地址不存在")
 
-    cart_items = db.scalars(select(CartItem).where(CartItem.user_id == user.id)).all()
+    cart_items = db.scalars(
+        select(CartItem).where(CartItem.user_id == user.id).order_by(CartItem.product_id)
+    ).all()
     if not cart_items:
         raise BusinessError("购物车为空,无法下单")
+
+    # 按 product_id 升序加行锁，防止并发超卖与多商品下单死锁
+    product_ids = sorted({ci.product_id for ci in cart_items})
+    locked_products = db.scalars(
+        select(Product)
+        .where(Product.id.in_(product_ids))
+        .order_by(Product.id)
+        .with_for_update()
+    ).all()
+    product_map = {p.id: p for p in locked_products}
+    price_maps = batch_price_map(db, product_ids)
 
     product_amount = Decimal("0")
     prepared: list[tuple[Product, Decimal, int, Decimal]] = []
     for ci in cart_items:
-        product = db.get(Product, ci.product_id)
+        product = product_map.get(ci.product_id)
         if product is None:
             raise BusinessError("购物车中存在已下架商品")
         # 预占前先校验库存
         assert_stock_sufficient(product.stock, ci.quantity)
-        price = resolve_product_price(product.retail_price, user.level_code, _price_map(db, product.id))
+        price = resolve_product_price(
+            product.retail_price, user.level_code, price_maps.get(product.id, {})
+        )
         sub = subtotal(price, ci.quantity)
         product_amount += sub
         prepared.append((product, price, ci.quantity, sub))
@@ -188,15 +198,28 @@ def get_order(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
 
 
 def cancel_order(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
-    order = db.get(Order, order_id)
+    order = db.scalars(
+        select(Order).where(Order.id == order_id).with_for_update()
+    ).first()
     if order is None or order.user_id != user.id:
         raise NotFoundError("订单不存在")
     assert_transition(order.status, OrderStatus.CANCELLED)
 
-    for item in order.items:
-        product = db.get(Product, item.product_id)
-        if product is not None:
-            product.stock = restore_stock(product.stock, item.quantity)  # 回补占用库存
+    # 按 product_id 升序加行锁后回补，防止并发取消重复回补或死锁
+    product_ids = sorted({item.product_id for item in order.items if item.product_id is not None})
+    if product_ids:
+        locked_products = db.scalars(
+            select(Product)
+            .where(Product.id.in_(product_ids))
+            .order_by(Product.id)
+            .with_for_update()
+        ).all()
+        product_map = {p.id: p for p in locked_products}
+        for item in order.items:
+            if item.product_id is not None and item.product_id in product_map:
+                product = product_map[item.product_id]
+                product.stock = restore_stock(product.stock, item.quantity)  # 回补占用库存
+
     order.status = OrderStatus.CANCELLED
     for payment in order.payments:
         if payment.status == PaymentStatus.PENDING:
@@ -217,7 +240,9 @@ def confirm_receipt(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
 
 def ship_order(db: Session, order_id: int, payload: OrderShipRequest) -> OrderDetail:
     """后台发货:仅在合法的已支付 → 已发货流转中写入物流信息。"""
-    order = db.get(Order, order_id)
+    order = db.scalars(
+        select(Order).where(Order.id == order_id).with_for_update()
+    ).first()
     if order is None:
         raise NotFoundError("订单不存在")
     assert_transition(order.status, OrderStatus.SHIPPED)
@@ -227,3 +252,50 @@ def ship_order(db: Session, order_id: int, payload: OrderShipRequest) -> OrderDe
     order.status = OrderStatus.SHIPPED
     db.commit()
     return _order_detail(db, order)
+
+
+def cancel_expired_orders(
+    db: Session,
+    expire_minutes: int = 30,
+    batch_size: int = 100,
+) -> int:
+    """自动取消超时未支付订单，回补预占库存并关闭待支付流水（幂等）。"""
+    cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=expire_minutes)
+    expired_orders = db.scalars(
+        select(Order)
+        .where(
+            Order.status == OrderStatus.PENDING_PAYMENT,
+            Order.created_at <= cutoff,
+        )
+        .order_by(Order.id)
+        .limit(batch_size)
+        .with_for_update(skip_locked=True)
+    ).all()
+    if not expired_orders:
+        return 0
+
+    cancelled_count = 0
+    for order in expired_orders:
+        assert_transition(order.status, OrderStatus.CANCELLED)
+        product_ids = sorted({item.product_id for item in order.items if item.product_id is not None})
+        if product_ids:
+            locked_products = db.scalars(
+                select(Product)
+                .where(Product.id.in_(product_ids))
+                .order_by(Product.id)
+                .with_for_update()
+            ).all()
+            product_map = {p.id: p for p in locked_products}
+            for item in order.items:
+                if item.product_id is not None and item.product_id in product_map:
+                    product = product_map[item.product_id]
+                    product.stock = restore_stock(product.stock, item.quantity)
+
+        order.status = OrderStatus.CANCELLED
+        for payment in order.payments:
+            if payment.status == PaymentStatus.PENDING:
+                payment.status = PaymentStatus.CLOSED
+        cancelled_count += 1
+
+    db.commit()
+    return cancelled_count

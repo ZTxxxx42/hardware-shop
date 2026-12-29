@@ -9,7 +9,8 @@ from collections.abc import Generator
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
 
 from app.core.db import SessionLocal
 from app.core.security import AuthUser, decode_token
@@ -37,8 +38,18 @@ def _auth_user_from_credentials(
     except Exception:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "登录凭证无效或已过期")
 
-    user_id = int(payload.get("sub", "0"))
-    user = db.get(User, user_id)
+    raw_sub = payload.get("sub")
+    try:
+        user_id = int(raw_sub)
+    except (TypeError, ValueError):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "登录凭证无效或已过期")
+    if user_id <= 0:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "登录凭证无效或已过期")
+
+    # 使用 joinedload 预加载 profile，避免每次鉴权产生额外懒加载 SQL
+    user = db.scalars(
+        select(User).options(joinedload(User.profile)).where(User.id == user_id)
+    ).first()
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "用户不存在")
 
