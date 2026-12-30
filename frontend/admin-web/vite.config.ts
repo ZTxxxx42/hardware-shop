@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base: '/admin/',
   plugins: [vue()],
   resolve: {
@@ -10,7 +10,7 @@ export default defineConfig({
     },
   },
   esbuild: {
-    drop: process.env.NODE_ENV === 'production' ? ['console', 'debugger'] : [],
+    drop: mode === 'production' ? ['console', 'debugger'] : [],
   },
   build: {
     rollupOptions: {
@@ -38,4 +38,4 @@ export default defineConfig({
     port: 5174,
     strictPort: true,
   },
-})
+}))
