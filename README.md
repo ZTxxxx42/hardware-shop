@@ -89,7 +89,6 @@ cd frontend/mp-shop   && npm install && npm run dev:h5     # 端口 5175
 ## 文档导航
 
 - [文档总纲与完整索引](docs/README.md)
-- [架构设计](docs/architecture/架构设计.md) · [优化记录与待办清单](docs/architecture/优化与待办清单.md)
-- [业务合同](docs/business/业务合同.md) · [数据库 Schema](docs/database/schema.md)
+- [架构设计](docs/architecture/架构设计.md) · [业务合同](docs/business/业务合同.md) · [数据库 Schema](docs/database/schema.md)
 - [REST API 文档](docs/api/api.md) · [OpenAPI 3.1 Schema](docs/api/openapi.json)
 - [部署与运维说明](docs/deployment/部署说明.md) · [变更日志](docs/CHANGELOG.md)
