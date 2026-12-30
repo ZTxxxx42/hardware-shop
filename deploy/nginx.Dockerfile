@@ -32,5 +32,7 @@ RUN npm run build
 # ---- 阶段三:Nginx 运行时 ----
 FROM nginx:1.27-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+# 去除可能的 CRLF(Windows 检出),避免 nginx 配置解析异常
+RUN sed -i 's/\r$//' /etc/nginx/conf.d/default.conf
 COPY --from=shop-web-build /app/dist /usr/share/nginx/html/shop-web
 COPY --from=admin-web-build /app/dist /usr/share/nginx/html/admin-web

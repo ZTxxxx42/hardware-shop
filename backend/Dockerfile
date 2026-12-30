@@ -22,7 +22,8 @@ COPY alembic ./alembic
 COPY alembic.ini ./
 COPY scripts ./scripts
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh
+# 去除可能的 CRLF(Windows 检出)并赋予可执行权限,避免容器内 "no such file or directory"
+RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod +x /usr/local/bin/docker-entrypoint.sh
 
 # 非 root 运行(生产最佳实践)
 RUN addgroup --system app && adduser --system --ingroup app app

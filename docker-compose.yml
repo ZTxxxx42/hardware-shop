@@ -57,6 +57,9 @@ services:
     restart: unless-stopped
     entrypoint: ["sh", "-c"]
     command: ["while true; do python -m scripts.expire_orders || true; sleep 300; done"]
+    # 该容器不运行 uvicorn,关闭后端镜像继承的 8000 端口健康检查
+    healthcheck:
+      disable: true
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-hardware_shop}
       ORDER_UNPAID_EXPIRE_MINUTES: ${ORDER_UNPAID_EXPIRE_MINUTES:-30}
