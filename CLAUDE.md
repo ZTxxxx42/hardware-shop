@@ -52,6 +52,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `docker compose up -d --build` 一键跑通:后端镜像 + 两个前端多阶段构建(`deploy/nginx.Dockerfile`)+ nginx + postgres,无需宿主机 Node/npm。同源部署前端 `VITE_API_BASE_URL` 默认 `/`(详见 `docs/deployment/部署说明.md` 第 4 节)。
 
+也可用宿主机启动脚本:Windows `.\up.ps1`(执行策略拦截时 `powershell -ExecutionPolicy Bypass -File .\up.ps1`)、Linux/macOS/Git Bash `./up.sh`,构建启动并等待 nginx 就绪后直接打印各页面地址与测试账号。nginx 容器内 `deploy/nginx-entrypoint.sh` 会在启动时输出中文横幅(买家端/管理端/API/上传图片地址、测试账号、种子数据提示),原生 `docker compose up -d --build` 后用 `docker compose logs nginx` 查看;横幅端口取自 `.env` 的 `HTTP_PORT`。
+
 ## 架构
 
 ### 后端分层(`backend/app/`)

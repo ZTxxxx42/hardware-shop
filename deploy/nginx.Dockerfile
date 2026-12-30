@@ -34,5 +34,15 @@ FROM nginx:1.27-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
 # 去除可能的 CRLF(Windows 检出),避免 nginx 配置解析异常
 RUN sed -i 's/\r$//' /etc/nginx/conf.d/default.conf
+COPY deploy/nginx-entrypoint.sh /usr/local/bin/nginx-entrypoint.sh
+# 去除可能的 CRLF 并赋予可执行权限(Windows 检出场景)
+RUN sed -i 's/\r$//' /usr/local/bin/nginx-entrypoint.sh \
+    && chmod +x /usr/local/bin/nginx-entrypoint.sh
 COPY --from=shop-web-build /app/dist /usr/share/nginx/html/shop-web
 COPY --from=admin-web-build /app/dist /usr/share/nginx/html/admin-web
+# 启动时先打印访问地址/测试账号横幅，再由脚本转交官方 /docker-entrypoint.sh
+# （保留 /docker-entrypoint.d/ 配置初始化流程）
+# 注意：Docker 中声明 ENTRYPOINT 会清空基础镜像继承的 CMD，必须显式声明
+# 官方默认启动命令 nginx -g 'daemon off;'
+ENTRYPOINT ["/usr/local/bin/nginx-entrypoint.sh"]
+CMD ["nginx", "-g", "daemon off;"]

@@ -75,6 +75,9 @@ services:
         # 同源部署默认 /;前后端分离时在 .env 覆盖为完整 HTTPS API 域名
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/}
     restart: unless-stopped
+    environment:
+      # 宿主机映射端口，供容器启动横幅拼出可访问 URL（80 时省略端口）
+      PUBLIC_HTTP_PORT: ${HTTP_PORT:-80}
     ports:
       - "${HTTP_PORT:-80}:80"
       # HTTPS:证书就绪后取消注释(步骤见 docs/deployment/部署说明.md)

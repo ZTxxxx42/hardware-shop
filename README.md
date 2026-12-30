@@ -43,19 +43,41 @@ hardware-shop/
 
 ```bash
 cp .env.example .env        # 生产环境务必修改 SECRET_KEY 与 POSTGRES_PASSWORD
-docker compose up -d --build
 ```
 
-首次初始化可按需填充测试种子数据（幂等）：
+Windows（PowerShell）：
+
+```powershell
+.\up.ps1
+# 若提示禁止运行脚本：powershell -ExecutionPolicy Bypass -File .\up.ps1
+```
+
+Linux / macOS / Git Bash：
+
+```bash
+./up.sh
+```
+
+启动脚本会执行 `docker compose up -d --build`，待 nginx 就绪后在终端直接打印买家端 / 管理端 / API / 上传图片地址与测试账号，无需再查文档；nginx 容器启动时也会把同样的横幅写入日志。
+
+也可以使用原生方式启动：
+
+```bash
+docker compose up -d --build
+docker compose logs nginx    # 查看 nginx 启动横幅（访问地址与测试账号）
+```
+
+首次初始化可按需填充测试种子数据（幂等，启动横幅也会提示）：
 
 ```bash
 docker compose exec api python -m scripts.seed
 ```
 
-默认访问路径：
-- Web 买家端：`/`（80 端口）
-- Web 管理端：`/admin/`（80 端口）
-- REST API：`/api/...`
+默认访问路径（端口由 `.env` 的 `HTTP_PORT` 决定，默认 80；80 时可省略端口）：
+- Web 买家端：`http://localhost/`
+- Web 管理端：`http://localhost/admin/`
+- REST API：`http://localhost/api/...`
+- 上传图片：`http://localhost/uploads/`
 
 ### 方式二：本地开发启动
 

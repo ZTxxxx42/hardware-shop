@@ -72,7 +72,11 @@ PostgreSQL 16          微信/支付宝支付网关（桩实现）
 
 ```bash
 # Docker Compose 一键启动（nginx + api + order-expirer + db）
-cp .env.example .env && docker compose up -d --build
+cp .env.example .env
+./up.sh                     # Linux / macOS / Git Bash；Windows PowerShell 用 .\up.ps1
+# 启动后终端会直接打印各页面地址与测试账号；也可原生执行：
+#   docker compose up -d --build && docker compose logs nginx
+# 首次需要种子数据时：
 docker compose exec api python -m scripts.seed
 ```
 
