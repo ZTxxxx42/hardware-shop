@@ -148,20 +148,20 @@ def upsert_product_prices(
     """按等级批量设置价格,展开写入 product_price 冗余落库(架构设计.md 3.2)。"""
     if db.get(Product, product_id) is None:
         raise NotFoundError("商品不存在")
+    existing = {
+        r.level_code: r
+        for r in db.scalars(select(ProductPrice).where(ProductPrice.product_id == product_id)).all()
+    }
     for item in payload.prices:
-        row = db.scalars(
-            select(ProductPrice).where(
-                ProductPrice.product_id == product_id,
-                ProductPrice.level_code == item.level_code,
-            )
-        ).first()
+        row = existing.get(item.level_code)
         if row is None:
-            db.add(ProductPrice(product_id=product_id, level_code=item.level_code, price=item.price))
+            new_row = ProductPrice(product_id=product_id, level_code=item.level_code, price=item.price)
+            db.add(new_row)
+            existing[item.level_code] = new_row
         else:
             row.price = item.price
     db.commit()
-    rows = db.scalars(select(ProductPrice).where(ProductPrice.product_id == product_id)).all()
-    return [ProductPriceItem(level_code=r.level_code, price=r.price) for r in rows]
+    return [ProductPriceItem(level_code=r.level_code, price=r.price) for r in existing.values()]
 
 
 # ---------- 客户 ----------

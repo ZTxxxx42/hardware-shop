@@ -7,6 +7,7 @@ import type { FormInstance, FormRules } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import { showRequestError } from '@/api/error'
 import logoUrl from '@/assets/logo.svg'
+import heroBackdropUrl from '@/assets/hero-industrial.webp'
 
 const router = useRouter()
 const route = useRoute()
@@ -41,11 +42,13 @@ async function submit() {
 <template>
   <main class="login-page">
     <section class="login-story">
+      <img class="story-backdrop" :src="heroBackdropUrl" alt="" width="1344" height="756" fetchpriority="high" />
+      <div class="story-scrim" aria-hidden="true"></div>
       <div class="story-brand"><img :src="logoUrl" alt="" /><span>恒泰五金</span></div>
       <div class="story-content">
-        <p class="story-eyebrow">HARDWARE TRADE OPERATIONS</p>
+        <p class="story-eyebrow">HENGTAI INDUSTRIAL OPERATIONS</p>
         <h1>把每一笔订货，<br />落实到每一件五金。</h1>
-        <p>商品、分级价格、客户与订单集中管理，<br />让日常商贸业务清晰可查。</p>
+        <p>商品、分级价格、客户与订单集中管理，<br />让日常商贸业务清晰可查、履约可控。</p>
         <div class="story-lines"><span>商品与库存维护</span><span>客户分级定价</span><span>订单支付对账</span></div>
       </div>
       <small>HENGTAI HARDWARE · ADMIN CONSOLE</small>
@@ -74,17 +77,18 @@ async function submit() {
 
 <style scoped>
 .login-page { display: grid; grid-template-columns: minmax(400px, 1fr) minmax(480px, .9fr); min-height: 100vh; background: #fff; }
-.login-story { position: relative; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; padding: 42px 56px; color: #fff; background: #10233f; }
-.login-story::after { position: absolute; right: -140px; bottom: -140px; width: 420px; height: 420px; content: ""; border: 1px solid rgba(112,161,215,.16); border-radius: 50%; box-shadow: 0 0 0 60px rgba(112,161,215,.035), 0 0 0 120px rgba(112,161,215,.025); }
+.login-story { position: relative; display: flex; flex-direction: column; justify-content: space-between; overflow: hidden; padding: 42px 56px; color: #fff; background: #0b1b2e; }
+.story-backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right bottom; opacity: .34; }
+.story-scrim { position: absolute; inset: 0; background: linear-gradient(155deg, rgba(11,27,46,.92) 0%, rgba(11,27,46,.76) 55%, rgba(21,94,239,.28) 100%); }
 .story-brand { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 650; letter-spacing: .08em; }
 .story-brand img { width: 38px; height: 38px; }
 .story-content { position: relative; z-index: 1; max-width: 520px; margin: auto 0; padding: 64px 0; }
-.story-eyebrow { margin: 0 0 20px; color: #79a9df; font-size: 11px; letter-spacing: .18em; }
-.story-content h1 { margin: 0; font-size: clamp(32px, 3.5vw, 48px); font-weight: 600; line-height: 1.42; letter-spacing: -.02em; }
-.story-content > p:not(.story-eyebrow) { margin: 24px 0 0; color: #a9bad0; font-size: 15px; line-height: 1.9; }
-.story-lines { display: flex; flex-wrap: wrap; gap: 0; margin-top: 38px; border-top: 1px solid rgba(255,255,255,.12); }
-.story-lines span { padding: 15px 22px 0 0; color: #c8d5e5; font-size: 12px; }
-.login-story > small { position: relative; z-index: 1; color: #637e9f; font-size: 10px; letter-spacing: .14em; }
+.story-eyebrow { margin: 0 0 20px; color: #60a5fa; font-size: 11px; font-weight: 600; letter-spacing: .18em; }
+.story-content h1 { margin: 0; font-size: clamp(32px, 3.5vw, 48px); font-weight: 650; line-height: 1.4; letter-spacing: -.02em; }
+.story-content > p:not(.story-eyebrow) { margin: 24px 0 0; color: #cbd5e1; font-size: 15px; line-height: 1.9; }
+.story-lines { display: flex; flex-wrap: wrap; gap: 0; margin-top: 38px; border-top: 1px solid rgba(255,255,255,.14); }
+.story-lines span { padding: 15px 22px 0 0; color: #e2e8f0; font-size: 12px; }
+.login-story > small { position: relative; z-index: 1; color: #7c94b4; font-size: 10px; letter-spacing: .14em; }
 .login-form-section { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px; }
 .login-box { width: 100%; max-width: 390px; margin: auto; }
 .login-kicker { margin: 0 0 10px; color: #1a6fd6; font-size: 12px; font-weight: 600; letter-spacing: .14em; }

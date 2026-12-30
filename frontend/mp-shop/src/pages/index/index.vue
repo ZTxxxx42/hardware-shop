@@ -68,11 +68,13 @@ onShow(loadHome)
 <template>
   <view class="home">
     <view class="hero">
+      <image class="hero__bg" src="/static/scenes/hero-industrial.png" mode="aspectFill" />
+      <view class="hero__scrim" />
       <view class="hero__rail" />
       <view class="hero__content">
         <text class="hero__eyebrow">HENGTAI / INDUSTRIAL SUPPLY</text>
         <view class="hero__title">五金采购<text class="hero__accent">一站配齐</text></view>
-        <text class="hero__subtitle">紧固件 · 电动工具 · 五金配件，按需选型</text>
+        <text class="hero__subtitle">紧固件 · 电动工具 · 精密配件，按需选型</text>
         <view class="hero__meta">
           <view class="hero__meta-item"><text class="hero__meta-value">按级</text><text class="hero__meta-label">价格实时计算</text></view>
           <view class="hero__meta-item"><text class="hero__meta-value">可查</text><text class="hero__meta-label">订单进度追踪</text></view>
@@ -139,9 +141,11 @@ onShow(loadHome)
 
 <style scoped>
 .home { min-height: 100vh; }
-.hero { position: relative; padding: 44rpx 36rpx 76rpx; overflow: hidden; background: var(--brand-deep); color: var(--white); }
-.hero__rail { position: absolute; top: 0; left: 0; bottom: 0; width: 10rpx; background: var(--brand); }
-.hero__content { position: relative; }
+.hero { position: relative; padding: 44rpx 36rpx 76rpx; overflow: hidden; background: #0b1b2e; color: var(--white); }
+.hero__bg { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.42; }
+.hero__scrim { position: absolute; inset: 0; background: linear-gradient(125deg, rgba(11, 27, 46, 0.94) 0%, rgba(11, 27, 46, 0.78) 55%, rgba(21, 94, 239, 0.25) 100%); }
+.hero__rail { position: absolute; top: 0; left: 0; bottom: 0; z-index: 2; width: 10rpx; background: #155eef; }
+.hero__content { position: relative; z-index: 2; }
 .hero__eyebrow { display: block; color: #b9c9d8; font-family: Arial, sans-serif; font-size: 20rpx; letter-spacing: 0.16em; }
 .hero__title { margin-top: 20rpx; font-size: 58rpx; font-weight: 800; line-height: 1.2; letter-spacing: 0.03em; }
 .hero__accent { color: var(--brand); }

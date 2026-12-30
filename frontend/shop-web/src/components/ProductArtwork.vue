@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import boltUrl from '@/assets/products/bolt.svg'
-import nutUrl from '@/assets/products/nut.svg'
-import washerUrl from '@/assets/products/washer.svg'
-import anchorUrl from '@/assets/products/anchor.svg'
-import hingeUrl from '@/assets/products/hinge.svg'
-import bearingUrl from '@/assets/products/bearing.svg'
-import drillUrl from '@/assets/products/drill.svg'
-import wrenchUrl from '@/assets/products/wrench.svg'
+import boltUrl from '@/assets/products/bolt.webp'
+import nutUrl from '@/assets/products/nut.webp'
+import washerUrl from '@/assets/products/washer.webp'
+import anchorUrl from '@/assets/products/anchor.webp'
+import hingeUrl from '@/assets/products/hinge.webp'
+import bearingUrl from '@/assets/products/bearing.webp'
+import drillUrl from '@/assets/products/drill.webp'
+import wrenchUrl from '@/assets/products/wrench.webp'
 import placeholderUrl from '@/assets/products/placeholder.svg'
 
 const props = withDefaults(defineProps<{ slug?: string | null; alt?: string }>(), { slug: null, alt: '' })
@@ -29,12 +29,32 @@ const source = computed(() => {
   }
   return artwork[raw.toLowerCase()] || placeholderUrl
 })
+
+function handleError(event: Event) {
+  const img = event.target as HTMLImageElement
+  if (img.src !== placeholderUrl) {
+    img.src = placeholderUrl
+  }
+}
 </script>
 
 <template>
-  <img class="product-artwork" :src="source" :alt="alt" width="480" height="360" loading="lazy" />
+  <img
+    class="product-artwork"
+    :src="source"
+    :alt="alt"
+    width="720"
+    height="540"
+    loading="lazy"
+    decoding="async"
+    @error="handleError"
+  />
 </template>
 
 <style scoped>
-.product-artwork { width: 100%; height: 100%; object-fit: contain; }
+.product-artwork {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 </style>

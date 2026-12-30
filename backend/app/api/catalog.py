@@ -1,7 +1,7 @@
 """商品目录路由(游客可浏览,价格按登录态动态返回)。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db, get_optional_user
@@ -14,7 +14,8 @@ router = APIRouter(prefix="/catalog", tags=["商品目录"])
 
 
 @router.get("/categories", response_model=list[CategoryOut])
-def list_categories(db: Session = Depends(get_db)) -> list[CategoryOut]:
+def list_categories(response: Response, db: Session = Depends(get_db)) -> list[CategoryOut]:
+    response.headers["Cache-Control"] = "public, max-age=300"
     return catalog_service.list_categories(db)
 
 

@@ -74,24 +74,27 @@ onMounted(loadCategories)
 </template>
 
 <style scoped>
-.category-section { position: relative; z-index: 2; padding: 18px 0 24px; background: #fff; }
-.category-panel { display: flex; min-height: 158px; overflow: hidden; border: 1px solid #e9eef4; border-radius: 11px; background: #fff; box-shadow: 0 12px 35px rgb(33 69 103 / 8%); }
-.category-intro { display: flex; width: 164px; flex: 0 0 164px; flex-direction: column; align-items: center; justify-content: center; color: #fff; background: linear-gradient(145deg, #075cba, #1597e2); clip-path: polygon(0 0, 91% 0, 100% 50%, 91% 100%, 0 100%); }
-.category-intro h2 { margin-top: 6px; font-size: 22px; font-weight: 700; }
-.category-intro p { color: #c6e7ff; font-size: 11px; letter-spacing: .08em; }
-.category-intro a { display: grid; width: 25px; height: 25px; margin-top: 10px; place-items: center; border: 1px solid rgb(255 255 255 / 65%); border-radius: 50%; }
+.category-section { position: relative; z-index: 4; margin-top: -32px; padding: 0 0 28px; background: transparent; }
+.category-panel { display: flex; min-height: 158px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 14px 36px rgb(11 27 46 / 9%); }
+.category-intro { display: flex; width: 172px; flex: 0 0 172px; flex-direction: column; align-items: center; justify-content: center; color: #fff; background: linear-gradient(150deg, var(--brand-deep) 0%, #153c6e 55%, var(--brand) 100%); clip-path: polygon(0 0, 91% 0, 100% 50%, 91% 100%, 0 100%); }
+.category-intro h2 { margin-top: 6px; font-size: 21px; font-weight: 700; letter-spacing: .04em; }
+.category-intro p { color: #bfdbfe; font-size: 11px; letter-spacing: .08em; }
+.category-intro a { display: grid; width: 26px; height: 26px; margin-top: 10px; place-items: center; border: 1px solid rgb(255 255 255 / 45%); border-radius: 50%; transition: background .2s, border-color .2s; }
+.category-intro a:hover { border-color: #fff; background: rgb(255 255 255 / 16%); }
 .category-state { min-width: 0; flex: 1; }
 .desktop-categories { display: grid; min-width: 0; flex: 1; grid-template-columns: repeat(6, 1fr); }
-.category-item { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 13px 6px; text-align: center; }
-.desktop-categories .category-item:not(:last-child)::after { content: ""; position: absolute; top: 24px; right: 0; bottom: 24px; width: 1px; background: #edf0f3; }
-.category-image { width: 78px; height: 78px; transition: transform .25s ease; }
-.category-item:hover .category-image { transform: translateY(-4px) scale(1.04); }
-.category-item h3 { margin-top: 2px; color: #263646; font-size: 14px; font-weight: 600; }
-.category-item p { color: #98a3ae; font-size: 10px; white-space: nowrap; }
+.category-item { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: center; justify-content: center; padding: 16px 8px; text-align: center; transition: background .2s ease; }
+.category-item:hover { background: #f8fafd; }
+.desktop-categories .category-item:not(:last-child)::after { content: ""; position: absolute; top: 26px; right: 0; bottom: 26px; width: 1px; background: #edf0f5; }
+.category-image { width: 74px; height: 74px; transition: transform .25s ease; }
+.category-item:hover .category-image { transform: translateY(-4px) scale(1.06); }
+.category-item h3 { margin-top: 4px; color: var(--ink); font-size: 14px; font-weight: 650; }
+.category-item:hover h3 { color: var(--brand); }
+.category-item p { margin-top: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 .mobile-categories { display: none; }
 @media (max-width: 1000px) { .category-intro { width: 135px; flex-basis: 135px; } .category-item p { display: none; } }
 @media (max-width: 767px) {
-  .category-section { padding: 20px 0 0; background: transparent; }
+  .category-section { margin-top: 0; padding: 18px 0 0; background: transparent; }
   .category-panel { display: block; min-height: 0; overflow: visible; border: 0; border-radius: 12px; box-shadow: 0 7px 24px rgb(38 77 115 / 6%); }
   .category-intro, .desktop-categories { display: none; }
   .category-state { min-height: 130px; }

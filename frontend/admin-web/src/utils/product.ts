@@ -1,20 +1,26 @@
-import boltImage from '@/assets/products/bolt.svg'
-import drillImage from '@/assets/products/drill.svg'
-import hingeImage from '@/assets/products/hinge.svg'
+import boltImage from '@/assets/products/bolt.webp'
+import nutImage from '@/assets/products/nut.webp'
+import washerImage from '@/assets/products/washer.webp'
+import anchorImage from '@/assets/products/anchor.webp'
+import wrenchImage from '@/assets/products/wrench.webp'
+import bearingImage from '@/assets/products/bearing.webp'
+import drillImage from '@/assets/products/drill.webp'
+import hingeImage from '@/assets/products/hinge.webp'
 
 const localImages: Record<string, string> = {
   bolt: boltImage,
-  nut: boltImage,
-  washer: boltImage,
-  anchor: boltImage,
-  wrench: boltImage,
-  bearing: boltImage,
+  nut: nutImage,
+  washer: washerImage,
+  anchor: anchorImage,
+  wrench: wrenchImage,
+  bearing: bearingImage,
   drill: drillImage,
   hinge: hingeImage,
 }
 
 export function resolveProductImage(source: string) {
-  if (localImages[source]) return localImages[source]
+  const key = source?.trim().toLowerCase()
+  if (key && localImages[key]) return localImages[key]
   if (/^(https?:\/\/|\/|data:image\/|blob:)/.test(source)) return source
   return boltImage
 }

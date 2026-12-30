@@ -3,8 +3,8 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import func, or_, select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import NotFoundError
 from app.core.security import AuthUser
@@ -70,8 +70,9 @@ def list_products(
     stmt = select(Product).where(Product.status == ON_SALE_STATUS)
     if category_id is not None:
         stmt = stmt.where(Product.category_id == category_id)
-    if keyword:
-        stmt = stmt.where(Product.name.ilike(f"%{keyword}%"))
+    if keyword and keyword.strip():
+        pattern = f"%{keyword.strip()}%"
+        stmt = stmt.where(or_(Product.name.ilike(pattern), Product.model.ilike(pattern)))
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(Product.id).offset((page - 1) * page_size).limit(page_size)).all()
@@ -81,18 +82,24 @@ def list_products(
 
 
 def get_product(db: Session, user: AuthUser | None, product_id: int) -> ProductDetail:
-    product = db.get(Product, product_id)
-    if product is None or product.status != ON_SALE_STATUS:
+    product = db.scalars(
+        select(Product)
+        .options(
+            selectinload(Product.prices),
+            selectinload(Product.images),
+            selectinload(Product.specs),
+        )
+        .where(Product.id == product_id, Product.status == ON_SALE_STATUS)
+    ).first()
+    if product is None:
         raise NotFoundError("商品不存在")
 
     level_code = user.level_code if user else None
-    prices = db.scalars(select(ProductPrice).where(ProductPrice.product_id == product_id)).all()
+    prices = product.prices
     price_map = {p.level_code: p.price for p in prices}
     brief = _to_brief(product, level_code, price_map)
-    images = db.scalars(
-        select(ProductImage).where(ProductImage.product_id == product_id).order_by(ProductImage.sort)
-    ).all()
-    specs = db.scalars(select(ProductSpec).where(ProductSpec.product_id == product_id)).all()
+    images = sorted(product.images, key=lambda i: (i.sort, i.id))
+    specs = product.specs
 
     # 分级价格仅管理员可见,避免游客/会员看到其他等级价
     level_prices = (

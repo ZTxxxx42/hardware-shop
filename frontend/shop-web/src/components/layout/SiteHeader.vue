@@ -100,25 +100,27 @@ watch(() => route.fullPath, () => { drawerOpen.value = false })
 </template>
 
 <style scoped>
-.site-header { position: relative; z-index: 20; background: #fff; border-bottom: 1px solid #eef2f6; }
-.desktop-header { height: 86px; display: flex; align-items: center; gap: 26px; }
-.desktop-nav { display: flex; align-self: stretch; align-items: center; gap: clamp(17px, 2vw, 30px); margin-left: auto; }
-.nav-link { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 100%; color: #26384c; font-size: 14px; white-space: nowrap; transition: color .2s; }
-.nav-link::after { content: ""; position: absolute; right: 0; bottom: 16px; left: 0; height: 2px; border-radius: 2px; background: var(--brand); transform: scaleX(0); transition: transform .2s; }
+.site-header { position: sticky; top: 0; z-index: 30; background: rgb(255 255 255 / 92%); border-bottom: 1px solid var(--line); backdrop-filter: blur(12px); }
+.desktop-header { height: 78px; display: flex; align-items: center; gap: 24px; }
+.desktop-nav { display: flex; align-self: stretch; align-items: center; gap: clamp(16px, 2vw, 28px); margin-left: auto; }
+.nav-link { position: relative; display: inline-flex; align-items: center; gap: 4px; height: 100%; color: #26384c; font-size: 14px; font-weight: 500; white-space: nowrap; transition: color .2s; }
+.nav-link::after { content: ""; position: absolute; right: 0; bottom: 0; left: 0; height: 2.5px; border-radius: 2px 2px 0 0; background: var(--brand); transform: scaleX(0); transition: transform .2s ease; }
 .nav-link:hover, .nav-link.active { color: var(--brand); }
 .nav-link.active::after { transform: scaleX(1); }
-.header-search { display: flex; flex: 0 1 222px; height: 36px; overflow: hidden; border: 1px solid #e2e8ef; border-radius: 20px; background: #f8fafc; }
-.header-search input { min-width: 0; flex: 1; padding: 0 4px 0 15px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 12px; }
+.header-search { display: flex; flex: 0 1 236px; height: 38px; overflow: hidden; border: 1px solid #d7e1ec; border-radius: 999px; background: #f4f7fb; transition: border-color .2s, background .2s, box-shadow .2s; }
+.header-search:focus-within { border-color: var(--brand); background: #fff; box-shadow: 0 0 0 3px rgb(21 94 239 / 12%); }
+.header-search input { min-width: 0; flex: 1; padding: 0 6px 0 16px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 13px; }
 .header-search input::-webkit-search-cancel-button { display: none; }
-.header-search button { width: 38px; border: 0; color: #fff; background: var(--brand); font-size: 18px; }
+.header-search button { width: 40px; border: 0; color: #fff; background: var(--brand); font-size: 16px; transition: background .2s; }
+.header-search button:hover { background: var(--brand-dark); }
 .header-phone { display: flex; align-items: center; gap: 8px; color: var(--brand); white-space: nowrap; }
 .header-phone span { display: flex; flex-direction: column; }
-.header-phone strong { color: var(--brand-ink); font-family: Arial, sans-serif; font-size: 15px; line-height: 1.25; }
-.header-phone small { color: #8995a2; font-size: 10px; }
-.header-tools { display: flex; align-items: center; gap: 7px; }
-.tool-link { position: relative; display: grid; width: 38px; height: 38px; place-items: center; border-radius: 50%; color: #4e6073; background: #f3f7fb; transition: color .2s, background .2s; }
-.tool-link:hover { color: var(--brand); background: var(--brand-light); }
-.tool-badge { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border: 2px solid #fff; border-radius: 9px; color: #fff; background: #ef5350; font-size: 10px; line-height: 13px; text-align: center; }
+.header-phone strong { color: var(--brand-ink); font-family: "DIN Alternate", Arial, sans-serif; font-size: 15px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.header-phone small { color: #7a8a9c; font-size: 10px; }
+.header-tools { display: flex; align-items: center; gap: 8px; }
+.tool-link { position: relative; display: grid; width: 38px; height: 38px; place-items: center; border: 1px solid var(--line); border-radius: 50%; color: #3d5166; background: #f8fafc; transition: color .2s, background .2s, border-color .2s; }
+.tool-link:hover { color: var(--brand); border-color: #bfd4fa; background: var(--brand-light); }
+.tool-badge { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 4px; border: 2px solid #fff; border-radius: 999px; color: #fff; background: var(--accent); font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; }
 .mobile-header { display: none; }
 @media (max-width: 1180px) {
   .desktop-header { gap: 18px; }

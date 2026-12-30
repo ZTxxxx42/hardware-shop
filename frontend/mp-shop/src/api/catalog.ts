@@ -8,9 +8,30 @@ export interface ProductQuery {
   page_size?: number
 }
 
+const CATEGORY_CACHE_TTL_MS = 5 * 60 * 1000
+let cachedCategories: Category[] | null = null
+let cachedCategoriesAt = 0
+let inflightCategories: Promise<Category[]> | null = null
+
 export const catalogApi = {
-  categories(): Promise<Category[]> {
-    return request<Category[]>({ url: '/api/catalog/categories' })
+  categories(force = false): Promise<Category[]> {
+    const now = Date.now()
+    if (!force && cachedCategories && now - cachedCategoriesAt < CATEGORY_CACHE_TTL_MS) {
+      return Promise.resolve(cachedCategories)
+    }
+    if (!force && inflightCategories) {
+      return inflightCategories
+    }
+    inflightCategories = request<Category[]>({ url: '/api/catalog/categories' })
+      .then((data) => {
+        cachedCategories = data
+        cachedCategoriesAt = Date.now()
+        return data
+      })
+      .finally(() => {
+        inflightCategories = null
+      })
+    return inflightCategories
   },
   products(params: ProductQuery = {}): Promise<PageResult<Product>> {
     return request<PageResult<Product>>({

@@ -91,33 +91,33 @@ onBeforeUnmount(() => media.removeEventListener('change', handleViewport))
 .admin-shell { min-height: 100vh; }
 .skip-link { position: fixed; z-index: 3000; top: 8px; left: 8px; padding: 8px 12px; color: #fff; background: #1a6fd6; border-radius: 6px; transform: translateY(-150%); }
 .skip-link:focus { transform: translateY(0); }
-.admin-sidebar { position: fixed; z-index: 1001; inset: 0 auto 0 0; display: flex; flex-direction: column; overflow: hidden; color: #c6d3e3; background: #10233f; border-right: 1px solid rgba(255,255,255,.04); transition: width .2s ease, transform .2s ease; }
+.admin-sidebar { position: fixed; z-index: 1001; inset: 0 auto 0 0; display: flex; flex-direction: column; overflow: hidden; color: #c6d3e3; background: linear-gradient(180deg, #0b1b2e 0%, #0f2542 100%); border-right: 1px solid rgba(255,255,255,.06); transition: width .2s ease, transform .2s ease; }
 .brand { display: flex; align-items: center; gap: 11px; height: 72px; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .brand.is-collapsed { justify-content: center; padding: 0; }
 .brand-mark { flex: none; width: 34px; height: 34px; }
 .brand-copy { display: flex; flex-direction: column; white-space: nowrap; }
-.brand-copy strong { color: #fff; font-size: 16px; font-weight: 650; letter-spacing: .08em; }
-.brand-copy span { margin-top: 3px; color: #8197b3; font-size: 10px; letter-spacing: .24em; }
-.nav-caption { padding: 24px 22px 9px; color: #6f88a7; font-size: 10px; letter-spacing: .16em; white-space: nowrap; }
+.brand-copy strong { color: #fff; font-size: 16px; font-weight: 700; letter-spacing: .06em; }
+.brand-copy span { margin-top: 3px; color: #7c95b4; font-size: 10px; letter-spacing: .22em; }
+.nav-caption { padding: 24px 22px 9px; color: #6c85a6; font-size: 10px; font-weight: 600; letter-spacing: .16em; white-space: nowrap; }
 .sidebar-menu { flex: 1; border: 0; background: transparent; }
 .sidebar-menu:not(.el-menu--collapse) { width: 232px; }
-.sidebar-menu :deep(.el-menu-item) { height: 48px; margin: 3px 12px; color: #aebdd0; border-radius: 7px; }
-.sidebar-menu :deep(.el-menu-item:hover) { color: #fff; background: rgba(255,255,255,.06); }
-.sidebar-menu :deep(.el-menu-item.is-active) { color: #fff; background: #1a6fd6; box-shadow: 0 5px 16px rgba(4,20,43,.22); }
-.sidebar-menu.el-menu--collapse :deep(.el-menu-item) { margin: 3px 8px; }
-.sidebar-foot { display: flex; align-items: center; gap: 8px; margin: 16px; padding: 12px; color: #8fa2b9; font-size: 11px; white-space: nowrap; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.06); border-radius: 7px; }
-.status-dot { width: 6px; height: 6px; background: #55b98a; border-radius: 50%; box-shadow: 0 0 0 3px rgba(85,185,138,.12); }
+.sidebar-menu :deep(.el-menu-item) { height: 46px; margin: 4px 12px; color: #b6c6db; border-radius: 8px; transition: background .18s ease, color .18s ease; }
+.sidebar-menu :deep(.el-menu-item:hover) { color: #fff; background: rgba(255,255,255,.07); }
+.sidebar-menu :deep(.el-menu-item.is-active) { color: #fff; background: linear-gradient(120deg, #155eef, #2970ff); box-shadow: 0 6px 18px rgba(21,94,239,.32); font-weight: 600; }
+.sidebar-menu.el-menu--collapse :deep(.el-menu-item) { margin: 4px 8px; }
+.sidebar-foot { display: flex; align-items: center; gap: 8px; margin: 16px; padding: 12px; color: #94a8c0; font-size: 11px; white-space: nowrap; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); border-radius: 8px; }
+.status-dot { width: 6px; height: 6px; background: #22c55e; border-radius: 50%; box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
 .admin-workspace { min-height: 100vh; margin-left: v-bind(asideWidth); transition: margin-left .2s ease; }
-.admin-header { position: sticky; z-index: 100; top: 0; display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 26px; background: rgba(255,255,255,.96); border-bottom: 1px solid #e3eaf3; backdrop-filter: blur(10px); }
+.admin-header { position: sticky; z-index: 100; top: 0; display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 26px; background: rgba(255,255,255,.94); border-bottom: 1px solid #e2e8f0; backdrop-filter: blur(12px); }
 .header-left, .header-right { display: flex; align-items: center; gap: 18px; }
-.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; color: #52647c; cursor: pointer; background: transparent; border: 0; border-radius: 6px; }
-.icon-button:hover { color: #1a6fd6; background: #edf3fa; }
-.demo-badge { padding: 4px 8px; color: #52647c; font-size: 11px; background: #f1f5f9; border: 1px solid #e3eaf3; border-radius: 4px; }
+.icon-button { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; color: #52647c; cursor: pointer; background: transparent; border: 0; border-radius: 7px; }
+.icon-button:hover { color: #155eef; background: #eef4ff; }
+.demo-badge { padding: 4px 10px; color: #475569; font-size: 11px; font-weight: 500; background: #f4f6fa; border: 1px solid #e2e8f0; border-radius: 6px; }
 .user-trigger { display: flex; align-items: center; gap: 10px; padding: 3px 0; text-align: left; cursor: pointer; background: transparent; border: 0; }
-.user-avatar { display: grid; width: 34px; height: 34px; place-items: center; color: #1a6fd6; font-size: 13px; font-weight: 650; background: #e9f2fd; border-radius: 8px; }
+.user-avatar { display: grid; width: 34px; height: 34px; place-items: center; color: #155eef; font-size: 13px; font-weight: 700; background: #eef4ff; border: 1px solid #d6e4fc; border-radius: 9px; }
 .user-copy { display: flex; flex-direction: column; gap: 2px; }
-.user-copy strong { color: #273a52; font-size: 12px; font-weight: 600; }
-.user-copy small { color: #8492a6; font-size: 10px; }
+.user-copy strong { color: #0f1d2e; font-size: 12px; font-weight: 600; }
+.user-copy small { color: #64748b; font-size: 10px; }
 .admin-main { padding: 26px; }
 .page-fade-enter-active, .page-fade-leave-active { transition: opacity .12s ease; }
 .page-fade-enter-from, .page-fade-leave-to { opacity: 0; }

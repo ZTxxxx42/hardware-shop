@@ -10,7 +10,7 @@ import secrets
 from decimal import Decimal
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import BusinessError, NotFoundError
 from app.core.security import AuthUser
@@ -191,7 +191,11 @@ def list_orders(db: Session, user: AuthUser) -> list[OrderBrief]:
 
 
 def get_order(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
-    order = db.get(Order, order_id)
+    order = db.scalars(
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.payments))
+        .where(Order.id == order_id)
+    ).first()
     if order is None or order.user_id != user.id:
         raise NotFoundError("订单不存在")
     return _order_detail(db, order)
@@ -199,7 +203,10 @@ def get_order(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
 
 def cancel_order(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
     order = db.scalars(
-        select(Order).where(Order.id == order_id).with_for_update()
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.payments))
+        .where(Order.id == order_id)
+        .with_for_update()
     ).first()
     if order is None or order.user_id != user.id:
         raise NotFoundError("订单不存在")
@@ -229,7 +236,11 @@ def cancel_order(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
 
 
 def confirm_receipt(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
-    order = db.get(Order, order_id)
+    order = db.scalars(
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.payments))
+        .where(Order.id == order_id)
+    ).first()
     if order is None or order.user_id != user.id:
         raise NotFoundError("订单不存在")
     assert_transition(order.status, OrderStatus.COMPLETED)
@@ -241,7 +252,10 @@ def confirm_receipt(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
 def ship_order(db: Session, order_id: int, payload: OrderShipRequest) -> OrderDetail:
     """后台发货:仅在合法的已支付 → 已发货流转中写入物流信息。"""
     order = db.scalars(
-        select(Order).where(Order.id == order_id).with_for_update()
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.payments))
+        .where(Order.id == order_id)
+        .with_for_update()
     ).first()
     if order is None:
         raise NotFoundError("订单不存在")
@@ -259,10 +273,11 @@ def cancel_expired_orders(
     expire_minutes: int = 30,
     batch_size: int = 100,
 ) -> int:
-    """自动取消超时未支付订单，回补预占库存并关闭待支付流水（幂等）。"""
+    """自动取消超时未支付订单，批量预加载并统一加锁回补预占库存（幂等）。"""
     cutoff = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=expire_minutes)
     expired_orders = db.scalars(
         select(Order)
+        .options(selectinload(Order.items), selectinload(Order.payments))
         .where(
             Order.status == OrderStatus.PENDING_PAYMENT,
             Order.created_at <= cutoff,
@@ -274,22 +289,29 @@ def cancel_expired_orders(
     if not expired_orders:
         return 0
 
+    all_product_ids = sorted({
+        item.product_id
+        for order in expired_orders
+        for item in order.items
+        if item.product_id is not None
+    })
+    product_map: dict[int, Product] = {}
+    if all_product_ids:
+        locked_products = db.scalars(
+            select(Product)
+            .where(Product.id.in_(all_product_ids))
+            .order_by(Product.id)
+            .with_for_update()
+        ).all()
+        product_map = {p.id: p for p in locked_products}
+
     cancelled_count = 0
     for order in expired_orders:
         assert_transition(order.status, OrderStatus.CANCELLED)
-        product_ids = sorted({item.product_id for item in order.items if item.product_id is not None})
-        if product_ids:
-            locked_products = db.scalars(
-                select(Product)
-                .where(Product.id.in_(product_ids))
-                .order_by(Product.id)
-                .with_for_update()
-            ).all()
-            product_map = {p.id: p for p in locked_products}
-            for item in order.items:
-                if item.product_id is not None and item.product_id in product_map:
-                    product = product_map[item.product_id]
-                    product.stock = restore_stock(product.stock, item.quantity)
+        for item in order.items:
+            if item.product_id is not None and item.product_id in product_map:
+                product = product_map[item.product_id]
+                product.stock = restore_stock(product.stock, item.quantity)
 
         order.status = OrderStatus.CANCELLED
         for payment in order.payments:

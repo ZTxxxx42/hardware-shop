@@ -2,6 +2,16 @@
 
 本文件记录恒泰五金在线商贸平台（`hardware-shop`）的主要版本变更。
 
+## [1.1.0] - 2026-12-30
+
+全栈视觉重塑、棚拍素材升级与前后端性能优化：
+
+- **style(assets)**：全新生成并替换三端共 10 组工业精工棚拍与场景视觉素材（首页主视觉横幅、现代化智能仓储实景图，以及螺栓、螺母、垫圈、膨胀螺栓、合页、深沟球轴承、无刷冲击电钻、棘轮扳手 8 款高精棚拍商品图）；Web 端（`shop-web` / `admin-web`）统一采用轻量 WebP（10 张合计仅 `399.9 KB`，单张商品图 `15–24 KB`），小程序端（`mp-shop`）采用量化压缩 PNG（`hero-industrial.png` 由 `798.5 KB` 降至 `124.7 KB`，压缩率 `84.4%`）。
+- **style(shop-web/admin-web/mp-shop)**：升级全局视觉设计系统为「精工钢蓝 `#0B1B2E` × 精密钴蓝 `#155EEF` × 锻造琥珀 `#D96B16`」工业商贸配色；重塑买家端首页主视觉（真实 `<img>` + `fetchpriority="high"` 加速 LCP、服务指标区、双 CTA）、毛玻璃吸顶导航、悬浮分类导航坞、商品卡片（现货角标、`tabular-nums` 价格对齐、防连点加购保护）、仓储实景展示与新闻推广卡；同步升级管理后台登录页工业实景层、侧边栏视觉层级及 8 款完整商品缩略图映射，并为小程序首页横幅接入新实景底图。
+- **perf(frontend)**：`shop-web` 与 `mp-shop` 的商品分类接口新增 5 分钟内存缓存与并发请求去重；`shop-web` 与 `admin-web` 生产构建配置 `esbuild.drop` 自动移除 `console`/`debugger`；商品图启用 `decoding="async"` 与加载兜底。
+- **perf(backend)**：FastAPI 接入 `GZipMiddleware(minimum_size=500)`；公共分类接口增加 `Cache-Control: public, max-age=300`；商品搜索扩展支持按 `model` 规格型号模糊匹配；商品详情与订单服务（含 `cancel_expired_orders` 超时关单批量任务）引入 `selectinload` 预加载与批量行锁，消除 N+1 懒加载查询；管理端批量调价 `upsert_product_prices` 由循环单查优化为单次批量读取。
+- **ops(deploy)**：`deploy/nginx.conf` 补充 `gzip_vary on`、`gzip_proxied any`、`font/woff2` 与 `open_file_cache` 静态文件句柄缓存。
+
 ## [1.0.0] - 2026-12-29
 
 首个正式发布版本：整合 MVP 三端实现（Web 买家端 / Web 管理端 / 微信小程序）、Docker Compose 一键部署、架构安全优化与 Issues #44–#50 全部改动，并精简清理开发过程文档。
