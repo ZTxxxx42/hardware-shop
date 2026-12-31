@@ -1,4 +1,4 @@
-﻿﻿# 恒泰五金 · 本地非 Docker 一键开发启动脚本（Windows PowerShell 5.1 / PowerShell 7 通用）
+﻿# 恒泰五金 · 本地非 Docker 一键开发启动脚本（Windows PowerShell 5.1 / PowerShell 7 通用）
 # 用法：
 #   .\dev.ps1                 # 启动后端(8000) + 买家端(5173) + 管理端(5174)
 #   .\dev.ps1 -WithMp         # 额外启动小程序 H5(5175)
