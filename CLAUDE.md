@@ -51,6 +51,12 @@ python -m scripts.export_openapi ../docs/api/openapi.json
 | Web 管理端 | `admin-web` | `npm run dev` / `npm run type-check` / `npm run build` | 5174（`/admin/` 子路径） |
 | 小程序买家端 | `mp-shop` | `npm run dev:h5` / `npm run type-check` / `npm run build:h5` / `npm run build:mp-weixin` | H5 端口 5175 |
 
+### 一键本地开发（非 Docker）
+
+- Windows：`.\dev.ps1`（执行策略拦截时 `powershell -ExecutionPolicy Bypass -File .\dev.ps1`；加 `-WithMp` 同时启动小程序 H5）
+- Linux / macOS / Git Bash：`./dev.sh`（加 `--with-mp` 同时启动小程序 H5）
+- 自动校验 `backend/.env` 与本地 PostgreSQL 连通性、执行 `alembic upgrade head`、并行拉起后端 + 前端并在就绪后打印可点击访问横幅；后端单独以 `DEBUG=true` 启动时也会打印本地链接横幅并开放 `GET /` 友好入口。
+
 ### 一键部署（Docker Compose）
 
 - Windows：`.\up.ps1`（执行策略拦截时 `powershell -ExecutionPolicy Bypass -File .\up.ps1`）

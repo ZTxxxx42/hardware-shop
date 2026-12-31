@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
+import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -47,11 +49,35 @@ def _validate_runtime_security() -> None:
             raise RuntimeError("生产环境(DEBUG=false)禁止在 CORS_ORIGINS 中配置通配符 *")
 
 
+def _print_dev_banner() -> None:
+    if not settings.debug or "PYTEST_CURRENT_TEST" in os.environ:
+        return
+    banner = (
+        "\n"
+        "============================================================\n"
+        "  恒泰五金 · 后端 API 已启动（本地开发模式）\n"
+        "============================================================\n"
+        "  API 根路径        http://127.0.0.1:8000/\n"
+        "  Swagger 接口文档  http://127.0.0.1:8000/docs\n"
+        "  ReDoc 接口文档    http://127.0.0.1:8000/redoc\n"
+        "  健康检查          http://127.0.0.1:8000/healthz\n"
+        "------------------------------------------------------------\n"
+        "  前端页面（需另起前端服务，或直接运行根目录 dev.ps1 / dev.sh）：\n"
+        "  买家端 shop-web   http://127.0.0.1:5173/\n"
+        "  管理端 admin-web  http://127.0.0.1:5174/admin/\n"
+        "  小程序 mp-shop    http://127.0.0.1:5175/\n"
+        "============================================================\n"
+    )
+    sys.stderr.write(banner)
+    sys.stderr.flush()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     configure_logging(settings.log_level)
     _validate_runtime_security()
     Path(settings.upload_dir).mkdir(parents=True, exist_ok=True)
+    _print_dev_banner()
     try:
         yield
     finally:
@@ -172,6 +198,22 @@ def create_app() -> FastAPI:
                 "request_id": req_id,
             },
             headers={"X-Request-ID": req_id},
+        )
+
+    @app.get("/", include_in_schema=False)
+    def root_index() -> JSONResponse:
+        """非 Docker 直连后端根路径的友好提示（Nginx 生产部署由前端接管 /）。"""
+        return JSONResponse(
+            status_code=200,
+            content={
+                "service": settings.app_name,
+                "status": "ok",
+                "api_prefix": settings.api_prefix,
+                "docs": "/docs",
+                "redoc": "/redoc",
+                "health": "/healthz",
+                "hint": "前端页面请访问 shop-web(http://127.0.0.1:5173/) / admin-web(http://127.0.0.1:5174/admin/)，或使用根目录 dev.ps1 / dev.sh 一键启动",
+            },
         )
 
     @app.get("/livez", tags=["健康检查"])

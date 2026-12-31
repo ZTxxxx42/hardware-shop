@@ -354,7 +354,12 @@ def test_probes_request_id_upload_headers_500_json_and_secret_guard(
     ctx = _seed_base_data(session_factory)
     admin_hdr = _auth(ctx["admin_token"])
 
-    # /livez /readyz /healthz 及 X-Request-ID 透传
+    # / 友好入口（不污染 OpenAPI schema）及 /livez /readyz /healthz、X-Request-ID 透传
+    root = client.get("/")
+    assert root.status_code == 200
+    assert root.json()["docs"] == "/docs"
+    assert root.json()["health"] == "/healthz"
+
     live = client.get("/livez", headers={"X-Request-ID": "trace-live-01"})
     assert live.status_code == 200
     assert live.json() == {"status": "ok"}

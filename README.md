@@ -88,10 +88,27 @@ docker compose exec -e ALLOW_DEMO_SEED=true api python -m scripts.seed
 - REST API：`http://localhost/api/...`
 - 上传图片：`http://localhost/uploads/`
 
-### 方式二：本地开发启动
+### 方式二：本地非 Docker 开发启动
+
+一键拉起后端（8000）+ 买家端（5173）+ 管理端（5174），就绪后自动输出可点击访问横幅（需先启动本地 PostgreSQL）：
+
+Windows（PowerShell 5.1 / PowerShell 7）：
+
+```powershell
+.\dev.ps1                 # 加 -WithMp 可同时拉起小程序 H5(5175)
+# 若执行策略拦截：powershell -ExecutionPolicy Bypass -File .\dev.ps1
+```
+
+Linux / macOS / Git Bash：
 
 ```bash
-# 1. 后端（需本地 PostgreSQL 16）
+./dev.sh                  # 加 --with-mp 可同时拉起小程序 H5(5175)
+```
+
+也可以按端手动分开启动：
+
+```bash
+# 1. 后端（需本地 PostgreSQL 16；DEBUG=true 启动时也会打印可点击的本地链接横幅）
 cd backend
 python -m venv .venv
 .venv\Scripts\activate              # Linux/macOS: source .venv/bin/activate
