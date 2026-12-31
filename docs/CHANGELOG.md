@@ -2,6 +2,18 @@
 
 本文件记录恒泰五金在线商贸平台（`hardware-shop`）的主要版本变更。
 
+## [1.2.0] - 2027-01-01
+
+全栈依赖与基础镜像跨主版本升级及本地开发体验增强：
+
+- **chore(infra/backend)**：
+  - 基础镜像与数据库升级：`postgres:16` → `postgres:19`（`19.0-2.pgdg13+1`，卷挂载迁移至 `/var/lib/postgresql` 并使用独立卷 `postgres_v19_data`）、`python:3.13-slim` → `python:3.15-slim`、`node:20-alpine` → `node:26-alpine`（Active LTS）、`nginx:1.27-alpine` → `nginx:1.31-alpine`。
+  - 后端依赖升级至最新稳定版：`fastapi 0.170.9`、`SQLAlchemy 2.1.10`、`starlette 1.11.2`、`pytest 9.2.0`、`alembic 1.20+`、`uvicorn 0.58+`、`psycopg 3.3+`、`pydantic 2.14+`、`PyJWT 2.15+`、`bcrypt 5.1+`，同步更新 `docs/api/openapi.json` 与 CI 工作流（Python 3.15 / Node 26）。
+- **chore(frontend)**：
+  - `shop-web` / `admin-web`：`vue 3.5.48`、`vue-router 5.7.7`、`pinia 4.1.1`、`element-plus 2.14.10`、`axios 1.23.0`、`vite 8.4.6`、`@vitejs/plugin-vue 6.1.2`、`typescript 6.0.3`、`vue-tsc 3.4.5`（TS 7.1 因 `vue-tsc` 兼容性暂留 6.0.3；Vite 8 将 `esbuild.drop` 迁移为 `build.rolldownOptions.output.minify`）。
+  - `mp-shop`：升级 `@dcloudio/uni-*` 至 `3.0.0-alpha-5040220261229001`、`sass 2.3.0`、`typescript 6.0.3`、`vue-tsc 3.4.5`（按 uni-app peer 约束保留 `vue 3.4.21` / `vite 5.2.8` / `pinia 2.2.4`）。
+- **feat(dev)**：`dev.ps1` 与 `dev.sh` 新增实时彩色 HTTP 状态码日志流（尾随 `.dev-logs/api.{out,err}.log`，`2xx` 绿 / `3xx` 青 / `4xx` 黄 / `5xx` 红，过滤常规 `INFO:` 噪声并高亮输出警告与异常栈），保留 `.dev-logs/` 与 `Ctrl+C` 一键清理。
+
 ## [1.1.0] - 2026-12-31
 
 全栈工程加固、架构安全优化、前端三端修复与生产部署升级：

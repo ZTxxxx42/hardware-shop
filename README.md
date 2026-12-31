@@ -22,11 +22,11 @@
 
 | 模块 | 技术选型 |
 | --- | --- |
-| 后端 | FastAPI + SQLAlchemy 2.0 + PostgreSQL 16 (`psycopg3`) + Alembic + Pydantic v2 + PyJWT + 原生 `bcrypt` |
-| Web 买家端 (`frontend/shop-web`) | Vue 3.5 + TypeScript + Vite 6 + Pinia 3 + Vue Router 4 + Element Plus（按需引入 + `manualChunks` 拆包） |
-| Web 管理端 (`frontend/admin-web`) | Vue 3.5 + TypeScript + Vite 6 + Pinia 2 + Vue Router 4 + Element Plus（`/admin/` 子路径挂载） |
-| 小程序端 (`frontend/mp-shop`) | uni-app（Vue 3）+ Pinia 2 + 分包加载（`subPackages`），一套代码编译微信小程序（`mp-weixin`）与 H5 |
-| 部署与 CI | Docker Compose + Nginx 1.27 + PostgreSQL `pg_trgm` 检索索引 + `deploy/backup-db.sh` + GitHub Actions |
+| 后端 | FastAPI 0.170 + SQLAlchemy 2.1 + PostgreSQL 19 (`psycopg3`) + Alembic + Pydantic v2 + PyJWT + 原生 `bcrypt` |
+| Web 买家端 (`frontend/shop-web`) | Vue 3.5 + TypeScript 6.0 + Vite 8.4 + Pinia 4.1 + Vue Router 5.7 + Element Plus 2.14（按需引入 + `manualChunks` 拆包） |
+| Web 管理端 (`frontend/admin-web`) | Vue 3.5 + TypeScript 6.0 + Vite 8.4 + Pinia 4.1 + Vue Router 5.7 + Element Plus 2.14（`/admin/` 子路径挂载） |
+| 小程序端 (`frontend/mp-shop`) | uni-app（Vue 3.4 / Vite 5.2）+ Pinia 2.2 + TypeScript 6.0 + 分包加载（`subPackages`），一套代码编译微信小程序（`mp-weixin`）与 H5 |
+| 部署与 CI | Docker Compose + Nginx 1.31 + PostgreSQL `pg_trgm` 检索索引 + `deploy/backup-db.sh` + GitHub Actions |
 
 ## 仓库结构
 
@@ -108,7 +108,7 @@ Linux / macOS / Git Bash：
 也可以按端手动分开启动：
 
 ```bash
-# 1. 后端（需本地 PostgreSQL 16；DEBUG=true 启动时也会打印可点击的本地链接横幅）
+# 1. 后端（需本地 PostgreSQL 19；DEBUG=true 启动时也会打印可点击的本地链接横幅）
 cd backend
 python -m venv .venv
 .venv\Scripts\activate              # Linux/macOS: source .venv/bin/activate

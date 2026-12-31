@@ -47,7 +47,7 @@ else
 fi
 
 if ! command -v npm >/dev/null 2>&1; then
-  echo "[dev] 错误：未找到 npm，请先安装 Node.js 20+。" >&2
+  echo "[dev] 错误：未找到 npm，请先安装 Node.js 22+（推荐 Node.js 26 LTS）。" >&2
   exit 1
 fi
 
@@ -145,6 +145,9 @@ PIDS=()
 cleanup() {
   echo ""
   echo "[dev] 正在停止所有本地开发服务 ..."
+  if [ -n "${TAIL_PID:-}" ] && kill -0 "$TAIL_PID" 2>/dev/null; then
+    kill "$TAIL_PID" 2>/dev/null || true
+  fi
   for pid in "${PIDS[@]:-}"; do
     if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null || true
@@ -222,4 +225,123 @@ echo ""
 echo "  按 Ctrl+C 一键停止全部本地开发服务"
 echo "============================================================"
 
-wait
+"$PYTHON_BIN" -u - "$LOG_DIR/api.out.log" "$LOG_DIR/api.err.log" <<'PYEOF' &
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+
+out_path, err_path = sys.argv[1], sys.argv[2]
+use_color = not os.environ.get("NO_COLOR")
+
+GREEN = "\033[32m" if use_color else ""
+CYAN = "\033[36m" if use_color else ""
+YELLOW = "\033[33m" if use_color else ""
+RED = "\033[31m" if use_color else ""
+GRAY = "\033[90m" if use_color else ""
+RESET = "\033[0m" if use_color else ""
+
+BANNER_PREFIX_RE = re.compile(
+    r"^(INFO:|====|----|  恒泰五金|  API 根路径|  Swagger 接口文档|  ReDoc 接口文档|  健康检查|  前端页面|  买家端 shop-web|  管理端 admin-web|  小程序 mp-shop)"
+)
+ERR_PREFIX_RE = re.compile(r"^(ERROR|CRITICAL|Traceback|  File )")
+
+def fmt_ts(iso_ts):
+    if iso_ts:
+        try:
+            return dt.datetime.fromisoformat(str(iso_ts)).astimezone().strftime("%H:%M:%S")
+        except Exception:
+            pass
+    return dt.datetime.now().strftime("%H:%M:%S")
+
+def emit_line(line, is_stderr=False):
+    text = line.rstrip("\r\n")
+    if not text.strip():
+        return
+    if text.startswith("{"):
+        try:
+            obj = json.loads(text)
+            ts = fmt_ts(obj.get("ts"))
+            if obj.get("message") == "http_request" and obj.get("status_code") is not None:
+                status = int(obj["status_code"])
+                method = str(obj.get("method", ""))
+                path = str(obj.get("path", ""))
+                ms = f" ({float(obj['duration_ms']):.1f}ms)" if obj.get("duration_ms") is not None else ""
+                rid = str(obj.get("request_id", ""))
+                req = f" req={rid[:8]}" if rid and rid != "-" else ""
+                color = RED if status >= 500 else YELLOW if status >= 400 else CYAN if status >= 300 else GREEN if status >= 200 else GRAY
+                print(f"{color}[{ts}] {status} {method} {path}{ms}{req}{RESET}", flush=True)
+                return
+            level = str(obj.get("level", "INFO")).upper()
+            msg = str(obj.get("message", ""))
+            color = RED if level in ("ERROR", "CRITICAL") else YELLOW if level == "WARNING" else GRAY
+            print(f"{color}[{ts}] [{level}] {msg}{RESET}", flush=True)
+            if obj.get("exc_info"):
+                print(f"{RED}{obj['exc_info']}{RESET}", flush=True)
+            return
+        except Exception:
+            pass
+    if is_stderr:
+        if BANNER_PREFIX_RE.match(text):
+            return
+        color = YELLOW if text.startswith("WARNING:") else RED
+        print(f"{color}{text}{RESET}", flush=True)
+        return
+    if text.startswith("INFO:"):
+        return
+    if text.startswith("WARNING:"):
+        print(f"{YELLOW}{text}{RESET}", flush=True)
+    elif ERR_PREFIX_RE.match(text):
+        print(f"{RED}{text}{RESET}", flush=True)
+    else:
+        print(f"{GRAY}{text}{RESET}", flush=True)
+
+def read_complete(path, offset):
+    if not os.path.exists(path):
+        return offset, []
+    try:
+        with open(path, "rb") as f:
+            size = os.fstat(f.fileno()).st_size
+            if size < offset:
+                offset = 0
+            if size <= offset:
+                return offset, []
+            f.seek(offset)
+            data = f.read(min(1048576, size - offset))
+        last_nl = data.rfind(b"\n")
+        if last_nl < 0:
+            return offset, []
+        chunk = data[:last_nl + 1]
+        offset += len(chunk)
+        return offset, chunk.decode("utf-8", errors="replace").splitlines()
+    except OSError:
+        return offset, []
+
+out_off = os.path.getsize(out_path) if os.path.exists(out_path) else 0
+err_off = os.path.getsize(err_path) if os.path.exists(err_path) else 0
+
+try:
+    while True:
+        out_off, lines = read_complete(out_path, out_off)
+        for ln in lines:
+            emit_line(ln, is_stderr=False)
+        err_off, lines = read_complete(err_path, err_off)
+        for ln in lines:
+            emit_line(ln, is_stderr=True)
+        time.sleep(0.25)
+except KeyboardInterrupt:
+    pass
+PYEOF
+TAIL_PID="$!"
+
+while true; do
+  sleep 1
+  for pid in "${PIDS[@]}"; do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      echo "[dev] 检测到子进程 (PID $pid) 异常退出，请查看 .dev-logs/ 日志。" >&2
+      exit 1
+    fi
+  done
+done

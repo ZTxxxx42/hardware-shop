@@ -1,13 +1,13 @@
 # 五金商贸 MVP 后端依赖(依据 docs/architecture/架构设计.md 第 1 节技术选型)
-fastapi>=0.115,<0.116
-uvicorn[standard]>=0.30
-sqlalchemy>=2.0,<2.1
-alembic>=1.13,<2.0
-psycopg[binary]>=3.2
-pydantic>=2.7,<3.0
-pydantic-settings>=2.3
-PyJWT>=2.8,<3.0
-bcrypt>=4.0,<6.0
-python-multipart>=0.0.9
-email-validator>=2.1
-httpx>=0.27,<1.0
+fastapi>=0.170,<1.0
+uvicorn[standard]>=0.58
+sqlalchemy>=2.1,<3.0
+alembic>=1.20,<2.0
+psycopg[binary]>=3.3
+pydantic>=2.14,<3.0
+pydantic-settings>=2.16
+PyJWT>=2.15,<3.0
+bcrypt>=5.1,<6.0
+python-multipart>=0.0.37
+email-validator>=2.4
+httpx>=0.29,<1.0

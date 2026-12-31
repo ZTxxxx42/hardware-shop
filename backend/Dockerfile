@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
-# 五金商贸 MVP 后端镜像:FastAPI + uvicorn(Python 3.13)
+# 五金商贸 MVP 后端镜像:FastAPI + uvicorn(Python 3.15)
 # 构建上下文:backend/
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 # 不生成 .pyc、日志不缓冲,便于容器日志收集
 ENV PYTHONDONTWRITEBYTECODE=1 \

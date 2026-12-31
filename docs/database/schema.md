@@ -1,4 +1,4 @@
-# 五金商贸网站 · 数据模型说明（PostgreSQL 16）
+# 五金商贸网站 · 数据模型说明（PostgreSQL 19）
 
 > 版本 v1.1 ｜ 2026-12-31 ｜ 实现：`backend/app/models/`（SQLAlchemy 2.0）+ Alembic 迁移 `0001`–`0004`
 
@@ -6,7 +6,7 @@
 
 | 项 | 约定 | 说明 |
 | --- | --- | --- |
-| 数据库 | PostgreSQL 16 | 驱动 `psycopg3`（`postgresql+psycopg://`） |
+| 数据库 | PostgreSQL 19 | 驱动 `psycopg3`（`postgresql+psycopg://`），Docker 卷挂载 `/var/lib/postgresql`（`postgres_v19_data`） |
 | 迁移清单 | `0001`–`0004` | `0001` 初始 13 表；`0002` 微信/注销/物流；`0003` `pg_trgm` GIN 搜索索引；`0004` 安全/幂等/约束/复合索引/对账表 |
 | 主键 | `BIGINT GENERATED ALWAYS AS IDENTITY` | SQLite 测试环境通过 `Integer` variant 自动兼容 |
 | 时间 | `DateTime(timezone=True)`（`timestamptz`） | `server_default=now()` |

@@ -8,16 +8,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 技术栈
 
-- **后端**：FastAPI + SQLAlchemy 2.0 + PostgreSQL 16 (`psycopg3`) + Alembic + Pydantic v2 + PyJWT + 原生 `bcrypt`（Python 3.13）
-- **Web 前端**：Vue 3.5 + TypeScript + Vite 6 + Element Plus + Pinia（`shop-web` Pinia 3 / `admin-web` Pinia 2）+ Vue Router 4
-- **小程序前端**：uni-app（Vue 3 + Vite 5）+ Pinia 2 + `subPackages` 分包
-- **部署与 CI**：Docker Compose（`nginx` + `api` + `order-expirer` + `db`）+ GitHub Actions（`.github/workflows/ci.yml`）
+- **后端**：FastAPI 0.170 + SQLAlchemy 2.1 + PostgreSQL 19 (`psycopg3`) + Alembic + Pydantic v2 + PyJWT + 原生 `bcrypt`（Python 3.15）
+- **Web 前端**：Vue 3.5 + TypeScript 6.0 + Vite 8.4 + Element Plus 2.14 + Pinia 4.1 + Vue Router 5.7（`shop-web` / `admin-web`）
+- **小程序前端**：uni-app（Vue 3.4 + Vite 5.2）+ Pinia 2.2 + TypeScript 6.0 + `subPackages` 分包
+- **部署与 CI**：Docker Compose（`nginx:1.31-alpine` + `api` + `order-expirer` + `postgres:19`）+ GitHub Actions（`.github/workflows/ci.yml`，Python 3.15 / Node 26）
 
 ## 常用命令
 
 ### 后端（`backend/`）
 
-推荐使用 `backend/.venv` 虚拟环境（Python 3.13）：
+推荐使用 `backend/.venv` 虚拟环境（Python 3.14 / 3.15）：
 
 ```bash
 cd backend
@@ -55,7 +55,7 @@ python -m scripts.export_openapi ../docs/api/openapi.json
 
 - Windows：`.\dev.ps1`（执行策略拦截时 `powershell -ExecutionPolicy Bypass -File .\dev.ps1`；加 `-WithMp` 同时启动小程序 H5）
 - Linux / macOS / Git Bash：`./dev.sh`（加 `--with-mp` 同时启动小程序 H5）
-- 自动校验 `backend/.env` 与本地 PostgreSQL 连通性、执行 `alembic upgrade head`、并行拉起后端 + 前端并在就绪后打印可点击访问横幅；后端单独以 `DEBUG=true` 启动时也会打印本地链接横幅并开放 `GET /` 友好入口。
+- 自动校验 `backend/.env` 与本地 PostgreSQL 连通性、执行 `alembic upgrade head`、并行拉起后端 + 前端并在就绪后打印可点击访问横幅，同时在当前终端实时彩色流式输出后端 HTTP 状态码日志（`2xx` 绿 / `3xx` 青 / `4xx` 黄 / `5xx` 红）与错误栈；后端单独以 `DEBUG=true` 启动时也会打印本地链接横幅并开放 `GET /` 友好入口。
 
 ### 一键部署（Docker Compose）
 

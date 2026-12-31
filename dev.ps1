@@ -115,7 +115,7 @@ if (-not $NpmCmd) {
     $NpmCmd = Get-Command npm -ErrorAction SilentlyContinue
 }
 if (-not $NpmCmd) {
-    Write-Host '[dev] 错误：未找到 npm，请先安装 Node.js 20+。' -ForegroundColor Red
+    Write-Host '[dev] 错误：未找到 npm，请先安装 Node.js 22+（推荐 Node.js 26 LTS）。' -ForegroundColor Red
     exit 1
 }
 $NpmExe = $NpmCmd.Source
@@ -293,14 +293,148 @@ $mpLine  后端 Swagger 文档 http://127.0.0.1:8000/docs
 "@
     Write-Host $banner -ForegroundColor Green
 
+    function Format-LogTimestamp {
+        param([string]$IsoTs)
+        if (-not [string]::IsNullOrWhiteSpace($IsoTs)) {
+            try {
+                return [DateTimeOffset]::Parse($IsoTs).ToLocalTime().ToString('HH:mm:ss')
+            } catch {}
+        }
+        return (Get-Date).ToString('HH:mm:ss')
+    }
+
+    function Read-NewCompleteLines {
+        param(
+            [Parameter(Mandatory = $true)][string]$FilePath,
+            [Parameter(Mandatory = $true)][ref]$Offset
+        )
+        if (-not (Test-Path -LiteralPath $FilePath)) {
+            return @()
+        }
+        $fs = $null
+        try {
+            $fs = New-Object System.IO.FileStream(
+                $FilePath,
+                [System.IO.FileMode]::Open,
+                [System.IO.FileAccess]::Read,
+                ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+            )
+            if ($fs.Length -lt $Offset.Value) {
+                $Offset.Value = 0L
+            }
+            if ($fs.Length -le $Offset.Value) {
+                return @()
+            }
+            [void]$fs.Seek($Offset.Value, [System.IO.SeekOrigin]::Begin)
+            $toRead = [int]([Math]::Min(1048576L, ($fs.Length - $Offset.Value)))
+            $buf = New-Object byte[] $toRead
+            $read = $fs.Read($buf, 0, $toRead)
+            if ($read -le 0) {
+                return @()
+            }
+            $lastLf = [Array]::LastIndexOf($buf, [byte]10, $read - 1)
+            if ($lastLf -lt 0) {
+                return @()
+            }
+            $chunkLen = $lastLf + 1
+            $Offset.Value += $chunkLen
+            $text = [System.Text.Encoding]::UTF8.GetString($buf, 0, $chunkLen)
+            return @($text.TrimEnd("`r", "`n") -split "`r?`n")
+        } catch {
+            return @()
+        } finally {
+            if ($null -ne $fs) { $fs.Dispose() }
+        }
+    }
+
+    function Write-ApiLogLine {
+        param(
+            [Parameter(Mandatory = $true)][string]$Line,
+            [switch]$IsStderr
+        )
+        $trimmed = $Line.TrimEnd("`r")
+        if ([string]::IsNullOrWhiteSpace($trimmed)) {
+            return
+        }
+        if ($trimmed.StartsWith('{')) {
+            try {
+                $obj = $trimmed | ConvertFrom-Json -ErrorAction Stop
+                $tsStr = Format-LogTimestamp "$($obj.ts)"
+                if ($obj.message -eq 'http_request' -and $null -ne $obj.status_code) {
+                    $status = [int]$obj.status_code
+                    $method = "$($obj.method)"
+                    $path = "$($obj.path)"
+                    $ms = ''
+                    if ($null -ne $obj.duration_ms) {
+                        $ms = (' ({0:0.0}ms)' -f [double]$obj.duration_ms)
+                    }
+                    $reqPart = ''
+                    $rid = "$($obj.request_id)"
+                    if ($rid -and $rid -ne '-') {
+                        $shortId = if ($rid.Length -gt 8) { $rid.Substring(0, 8) } else { $rid }
+                        $reqPart = " req=$shortId"
+                    }
+                    $color = if ($status -ge 500) { 'Red' } elseif ($status -ge 400) { 'Yellow' } elseif ($status -ge 300) { 'Cyan' } elseif ($status -ge 200) { 'Green' } else { 'Gray' }
+                    Write-Host "[$tsStr] $status $method $path$ms$reqPart" -ForegroundColor $color
+                    return
+                }
+                $level = "$($obj.level)".ToUpperInvariant()
+                $msg = "$($obj.message)"
+                $lvlColor = if ($level -in @('ERROR', 'CRITICAL')) { 'Red' } elseif ($level -eq 'WARNING') { 'Yellow' } else { 'DarkGray' }
+                Write-Host "[$tsStr] [$level] $msg" -ForegroundColor $lvlColor
+                if ($obj.exc_info) {
+                    Write-Host "$($obj.exc_info)" -ForegroundColor Red
+                }
+                return
+            } catch {}
+        }
+
+        if ($IsStderr) {
+            if ($trimmed -match '^(INFO:|====|----|  恒泰五金|  API 根路径|  Swagger 接口文档|  ReDoc 接口文档|  健康检查|  前端页面|  买家端 shop-web|  管理端 admin-web|  小程序 mp-shop)') {
+                return
+            }
+            if ($trimmed -match '^WARNING:') {
+                Write-Host $trimmed -ForegroundColor Yellow
+            } else {
+                Write-Host $trimmed -ForegroundColor Red
+            }
+            return
+        }
+
+        # api.out.log：过滤 uvicorn 常规 INFO 访问日志（已通过 JSON http_request 渲染）
+        if ($trimmed -match '^INFO:\s+') {
+            return
+        }
+        if ($trimmed -match '^WARNING:') {
+            Write-Host $trimmed -ForegroundColor Yellow
+        } elseif ($trimmed -match '^(ERROR|CRITICAL|Traceback|  File )') {
+            Write-Host $trimmed -ForegroundColor Red
+        } else {
+            Write-Host $trimmed -ForegroundColor DarkGray
+        }
+    }
+
+    $ApiOutLog = Join-Path $LogDir 'api.out.log'
+    $ApiErrLog = Join-Path $LogDir 'api.err.log'
+    [long]$apiOutOffset = if (Test-Path -LiteralPath $ApiOutLog) { (Get-Item -LiteralPath $ApiOutLog).Length } else { 0L }
+    [long]$apiErrOffset = if (Test-Path -LiteralPath $ApiErrLog) { (Get-Item -LiteralPath $ApiErrLog).Length } else { 0L }
+
     while ($true) {
-        Start-Sleep -Seconds 1
+        $outLines = Read-NewCompleteLines -FilePath $ApiOutLog -Offset ([ref]$apiOutOffset)
+        foreach ($ln in $outLines) {
+            Write-ApiLogLine -Line $ln
+        }
+        $errLines = Read-NewCompleteLines -FilePath $ApiErrLog -Offset ([ref]$apiErrOffset)
+        foreach ($ln in $errLines) {
+            Write-ApiLogLine -Line $ln -IsStderr
+        }
         foreach ($p in $Procs) {
             if ($p.HasExited) {
                 Write-Host "[dev] 检测到子进程 (PID $($p.Id)) 异常退出，退出码 $($p.ExitCode)，请查看 .dev-logs\ 日志。" -ForegroundColor Red
                 exit 1
             }
         }
+        Start-Sleep -Milliseconds 250
     }
 } finally {
     Write-Host ''

@@ -22,7 +22,7 @@ Nginx（静态资源 + /uploads/ + 限流 + 安全响应头 + 反向代理）
 FastAPI 单体（api → services → domain → models） + order-expirer 回收器
         │
         ▼
-PostgreSQL 16（backend 内网隔离）     微信/支付宝支付网关（安全失败桩）
+PostgreSQL 19（backend 内网隔离）     微信/支付宝支付网关（安全失败桩）
 ```
 
 架构决策、技术选型与部署拓扑见 [architecture/架构设计.md](architecture/架构设计.md)。
@@ -31,13 +31,13 @@ PostgreSQL 16（backend 内网隔离）     微信/支付宝支付网关（安�
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 后端框架 | FastAPI + Pydantic v2 | FastAPI 0.115+ / Pydantic 2.7+，结构化 JSON 日志 + `X-Request-ID` |
-| ORM / 迁移 | SQLAlchemy 2.0 + Alembic | 14 张表，含 `0003` `pg_trgm` 检索索引与 `0004` 约束/索引/对账表 |
-| 数据库 | PostgreSQL 16 | `psycopg3` 驱动，显式连接池与内网隔离 |
+| 后端框架 | FastAPI + Pydantic v2 | FastAPI 0.170+ / Pydantic 2.14+，结构化 JSON 日志 + `X-Request-ID` |
+| ORM / 迁移 | SQLAlchemy 2.1 + Alembic | 14 张表，含 `0003` `pg_trgm` 检索索引与 `0004` 约束/索引/对账表 |
+| 数据库 | PostgreSQL 19 | `psycopg3` 驱动，显式连接池与内网隔离（PG 18+ 卷挂载 `/var/lib/postgresql`） |
 | 认证 | PyJWT + 原生 `bcrypt` | 兼容 `$2b$` 哈希，支持 `token_version` 主动登出吊销 |
-| Web 买家端 / 管理端 | Vue 3.5 + TypeScript + Vite 6 + Element Plus + Pinia | `shop-web`（Pinia 3，按需引入）/ `admin-web`（Pinia 2，挂载 `/admin/`） |
-| 小程序端 | uni-app（Vue 3）+ Pinia 2 | 编译微信小程序与 H5，非 Tab 页面已拆入 `subPackages` |
-| 部署与 CI | Docker Compose + Nginx 1.27 + GitHub Actions | `deploy/snippets/` 安全头/路由复用、`deploy/backup-db.sh` 原子备份、`.github/workflows/ci.yml` |
+| Web 买家端 / 管理端 | Vue 3.5 + TypeScript 6.0 + Vite 8.4 + Element Plus 2.14 + Pinia 4.1 + Vue Router 5.7 | `shop-web`（按需引入）/ `admin-web`（挂载 `/admin/`） |
+| 小程序端 | uni-app（Vue 3.4 / Vite 5.2）+ Pinia 2.2 + TypeScript 6.0 | 编译微信小程序与 H5，非 Tab 页面已拆入 `subPackages` |
+| 部署与 CI | Docker Compose + Nginx 1.31 + GitHub Actions | `deploy/snippets/` 安全头/路由复用、`deploy/backup-db.sh` 原子备份、`.github/workflows/ci.yml`（Python 3.15 / Node 26） |
 
 ## 4. 文档索引
 

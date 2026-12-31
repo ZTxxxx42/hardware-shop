@@ -1,5 +1,5 @@
 # 五金商贸 MVP · 单机 Docker Compose
-# 拓扑: nginx(静态 + 反代, frontend 网) -> api(FastAPI + uvicorn, frontend + backend 网) -> db(PostgreSQL 16, backend 内网)
+# 拓扑: nginx(静态 + 反代, frontend 网) -> api(FastAPI + uvicorn, frontend + backend 网) -> db(PostgreSQL 19, backend 内网)
 #       order-expirer(超时订单回收, backend 内网) -> db
 # 显式项目名(目录为中文时 Compose 无法自动推导,必须指定)
 name: hardware-shop
@@ -16,7 +16,7 @@ x-logging: &default-logging
 
 services:
   db:
-    image: postgres:16
+    image: postgres:19
     restart: unless-stopped
     logging: *default-logging
     mem_limit: 512m
@@ -27,7 +27,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_v19_data:/var/lib/postgresql
     networks:
       - backend
     # 默认不向宿主机暴露 5432;需本地直连调试时取消注释
@@ -167,5 +167,5 @@ networks:
     internal: true
 
 volumes:
-  postgres_data:
+  postgres_v19_data:
   uploads_data:

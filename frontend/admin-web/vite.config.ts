@@ -9,12 +9,18 @@ export default defineConfig(({ mode }) => ({
       '@': '/src',
     },
   },
-  esbuild: {
-    drop: mode === 'production' ? ['console', 'debugger'] : [],
-  },
   build: {
-    rollupOptions: {
+    rolldownOptions: {
       output: {
+        minify:
+          mode === 'production'
+            ? {
+                compress: {
+                  dropConsole: true,
+                  dropDebugger: true,
+                },
+              }
+            : undefined,
         manualChunks(id) {
           if (id.includes('node_modules/element-plus') || id.includes('node_modules/@element-plus')) {
             return 'element-plus'
