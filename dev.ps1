@@ -133,9 +133,30 @@ if ($DbUrl -match '@([^:/?]+)(?::(\d+))?/') {
 
 if (-not $SkipDbCheck) {
     if (-not (Test-TcpPort -HostName $DbHost -Port $DbPort)) {
-        Write-Host "[dev] 警告：无法连接 PostgreSQL（${DbHost}:${DbPort}），数据库接口将不可用。" -ForegroundColor Yellow
-        Write-Host '[dev] 请先启动本机 PostgreSQL 服务（或执行 docker start hardware-shop-postgres），若仅想先预览前端可加 -SkipDbCheck -SkipMigrate。' -ForegroundColor Yellow
-        exit 1
+        $devCompose = Join-Path $ScriptDir 'docker-compose.dev.yml'
+        $canAutoStartDb = ($DbHost -eq 'localhost' -or $DbHost -eq '127.0.0.1') `
+            -and (Test-Path -LiteralPath $devCompose) `
+            -and (Get-Command docker -ErrorAction SilentlyContinue)
+        if ($canAutoStartDb) {
+            Write-Host "[dev] 未检测到本机 PostgreSQL（${DbHost}:${DbPort}），尝试仅拉起 Compose db 容器并映射 127.0.0.1:${DbPort} ..." -ForegroundColor Cyan
+            $env:POSTGRES_DEV_PORT = "$DbPort"
+            & docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db
+            if ($LASTEXITCODE -eq 0) {
+                Write-Host -NoNewline '[dev] 等待 PostgreSQL 就绪'
+                for ($i = 0; $i -lt 15; $i++) {
+                    if (Test-TcpPort -HostName $DbHost -Port $DbPort) { break }
+                    Write-Host -NoNewline '.'
+                    Start-Sleep -Seconds 1
+                }
+                Write-Host ''
+            }
+        }
+        if (-not (Test-TcpPort -HostName $DbHost -Port $DbPort)) {
+            Write-Host "[dev] 警告：无法连接 PostgreSQL（${DbHost}:${DbPort}），数据库接口将不可用。" -ForegroundColor Yellow
+            Write-Host '[dev] 请先启动本机 PostgreSQL 服务，或执行：docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db' -ForegroundColor Yellow
+            Write-Host '[dev] 若仅想先预览前端页面，可加参数：.\dev.ps1 -SkipDbCheck -SkipMigrate' -ForegroundColor Yellow
+            exit 1
+        }
     }
 }
 

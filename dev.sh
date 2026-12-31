@@ -70,7 +70,8 @@ PYEOF
 fi
 
 if [ "$SKIP_DB_CHECK" = false ]; then
-  if ! "$PYTHON_BIN" - "$BACKEND_ENV" <<'PYEOF'
+  check_pg() {
+    "$PYTHON_BIN" - "$BACKEND_ENV" <<'PYEOF'
 import re, socket, sys
 from pathlib import Path
 url = "postgresql+psycopg://postgres:postgres@127.0.0.1:5432/hardware_shop"
@@ -86,14 +87,42 @@ sock.settimeout(1.5)
 try:
     sock.connect((host, port))
 except OSError:
-    print(f"[dev] 警告：无法连接 PostgreSQL ({host}:{port})。", file=sys.stderr)
-    print("[dev] 请先启动本机 PostgreSQL 服务（或执行 docker start hardware-shop-postgres）。", file=sys.stderr)
     sys.exit(1)
 finally:
     sock.close()
 PYEOF
-  then
-    exit 1
+  }
+
+  if ! check_pg; then
+    if [ -f "$SCRIPT_DIR/docker-compose.dev.yml" ] && command -v docker >/dev/null 2>&1; then
+      DEV_DB_PORT="$("$PYTHON_BIN" - "$BACKEND_ENV" <<'PYEOF'
+import re, sys
+from pathlib import Path
+url = ""
+for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+    s = line.strip()
+    if s.startswith("DATABASE_URL="):
+        url = s.split("=", 1)[1].strip().strip('"').strip("'")
+m = re.search(r"@[^:/?]+:(\d+)/", url)
+print(m.group(1) if m else "5432")
+PYEOF
+)"
+      echo "[dev] 未检测到本机 PostgreSQL，尝试仅拉起 Compose db 容器并映射 127.0.0.1:${DEV_DB_PORT} ..."
+      if POSTGRES_DEV_PORT="$DEV_DB_PORT" docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db; then
+        printf '[dev] 等待 PostgreSQL 就绪'
+        for _ in $(seq 1 15); do
+          if check_pg; then break; fi
+          printf '.'
+          sleep 1
+        done
+        echo ""
+      fi
+    fi
+    if ! check_pg; then
+      echo "[dev] 警告：无法连接 PostgreSQL。" >&2
+      echo "[dev] 请先启动本机 PostgreSQL 服务，或执行：docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db" >&2
+      exit 1
+    fi
   fi
 fi
 

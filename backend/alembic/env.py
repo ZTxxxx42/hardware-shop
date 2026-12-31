@@ -11,6 +11,7 @@ from sqlalchemy import engine_from_config, pool
 # 确保从 backend/ 目录运行时能导入 app 包。
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
+from app.core.config import settings  # noqa: E402
 from app.models import Base  # noqa: E402
 
 config = context.config
@@ -18,11 +19,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# 连接串优先取环境变量 DATABASE_URL，便于 CI/容器注入。
-config.set_main_option(
-    "sqlalchemy.url",
-    os.environ.get("DATABASE_URL", config.get_main_option("sqlalchemy.url")),
-)
+# 连接串优先取环境变量 DATABASE_URL，其次取 app.core.config.settings（自动读取 backend/.env）
+resolved_url = os.environ.get("DATABASE_URL") or settings.database_url or config.get_main_option("sqlalchemy.url")
+if resolved_url:
+    config.set_main_option("sqlalchemy.url", resolved_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 
