@@ -58,19 +58,34 @@ function Get-DotEnvValue {
 
 function Test-TcpPort {
     param([string]$HostName, [int]$Port, [int]$TimeoutMs = 1500)
-    $client = New-Object System.Net.Sockets.TcpClient
-    try {
-        $iar = $client.BeginConnect($HostName, $Port, $null, $null)
-        if (-not $iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)) {
+    $targets = @()
+    $ipObj = $null
+    if ([System.Net.IPAddress]::TryParse($HostName, [ref]$ipObj)) {
+        $targets = @($ipObj)
+    } else {
+        try {
+            $all = [System.Net.Dns]::GetHostAddresses($HostName)
+            # 优先尝试 IPv4（Docker 仅映射 127.0.0.1 时避免 ::1 抢先失败）
+            $targets = @($all | Sort-Object { if ($_.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) { 0 } else { 1 } })
+        } catch {
             return $false
         }
-        $client.EndConnect($iar)
-        return $true
-    } catch {
-        return $false
-    } finally {
-        $client.Close()
     }
+    foreach ($addr in $targets) {
+        $client = New-Object System.Net.Sockets.TcpClient($addr.AddressFamily)
+        try {
+            $iar = $client.BeginConnect($addr, $Port, $null, $null)
+            if ($iar.AsyncWaitHandle.WaitOne($TimeoutMs, $false)) {
+                $client.EndConnect($iar)
+                return $true
+            }
+        } catch {
+            # 继续尝试下一个解析地址
+        } finally {
+            $client.Close()
+        }
+    }
+    return $false
 }
 
 function Test-HttpAlive {
@@ -177,11 +192,11 @@ if (-not $SkipMigrate) {
 
 # 5. 检查前端 node_modules
 $Frontends = @(
-    @{ Name = 'shop-web'; Dir = $ShopWebDir; Args = @('run', 'dev'); Url = 'http://127.0.0.1:5173/' },
-    @{ Name = 'admin-web'; Dir = $AdminWebDir; Args = @('run', 'dev'); Url = 'http://127.0.0.1:5174/admin/' }
+    @{ Name = 'shop-web'; Dir = $ShopWebDir; Args = @('run', 'dev', '--', '--host', '127.0.0.1'); Url = 'http://127.0.0.1:5173/' },
+    @{ Name = 'admin-web'; Dir = $AdminWebDir; Args = @('run', 'dev', '--', '--host', '127.0.0.1'); Url = 'http://127.0.0.1:5174/admin/' }
 )
 if ($WithMp) {
-    $Frontends += @{ Name = 'mp-shop'; Dir = $MpShopDir; Args = @('run', 'dev:h5'); Url = 'http://127.0.0.1:5175/' }
+    $Frontends += @{ Name = 'mp-shop'; Dir = $MpShopDir; Args = @('run', 'dev:h5', '--', '--host', '127.0.0.1'); Url = 'http://127.0.0.1:5175/' }
 }
 
 foreach ($fe in $Frontends) {

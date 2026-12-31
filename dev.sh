@@ -82,14 +82,11 @@ for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
 m = re.search(r"@([^:/?]+)(?::(\d+))?/", url)
 host = m.group(1) if m else "127.0.0.1"
 port = int(m.group(2)) if (m and m.group(2)) else 5432
-sock = socket.socket()
-sock.settimeout(1.5)
 try:
-    sock.connect((host, port))
+    with socket.create_connection((host, port), timeout=1.5):
+        pass
 except OSError:
     sys.exit(1)
-finally:
-    sock.close()
 PYEOF
   }
 
@@ -163,17 +160,17 @@ echo "[dev] 启动后端 API (127.0.0.1:8000) ..."
 PIDS+=("$!")
 
 echo "[dev] 启动 shop-web (http://127.0.0.1:5173/) ..."
-(cd "$SHOP_WEB_DIR" && npm run dev) >"$LOG_DIR/shop-web.out.log" 2>"$LOG_DIR/shop-web.err.log" &
+(cd "$SHOP_WEB_DIR" && npm run dev -- --host 127.0.0.1) >"$LOG_DIR/shop-web.out.log" 2>"$LOG_DIR/shop-web.err.log" &
 PIDS+=("$!")
 
 echo "[dev] 启动 admin-web (http://127.0.0.1:5174/admin/) ..."
-(cd "$ADMIN_WEB_DIR" && npm run dev) >"$LOG_DIR/admin-web.out.log" 2>"$LOG_DIR/admin-web.err.log" &
+(cd "$ADMIN_WEB_DIR" && npm run dev -- --host 127.0.0.1) >"$LOG_DIR/admin-web.out.log" 2>"$LOG_DIR/admin-web.err.log" &
 PIDS+=("$!")
 
 CHECKS=("http://127.0.0.1:8000/livez" "http://127.0.0.1:5173/" "http://127.0.0.1:5174/admin/")
 if [ "$WITH_MP" = true ]; then
   echo "[dev] 启动 mp-shop (http://127.0.0.1:5175/) ..."
-  (cd "$MP_SHOP_DIR" && npm run dev:h5) >"$LOG_DIR/mp-shop.out.log" 2>"$LOG_DIR/mp-shop.err.log" &
+  (cd "$MP_SHOP_DIR" && npm run dev:h5 -- --host 127.0.0.1) >"$LOG_DIR/mp-shop.out.log" 2>"$LOG_DIR/mp-shop.err.log" &
   PIDS+=("$!")
   CHECKS+=("http://127.0.0.1:5175/")
 fi
