@@ -1,81 +1,53 @@
 # 五金商贸 MVP · API 各端调用对应关系与差异核对
 
-> 本文件是 [api.md](api.md) 的**补充**，不重复接口定义。`api.md` 为接口说明权威文档；本文补充「哪个前端调用了哪些端点」，并核对 `api.md` 与 `backend/` 实际代码的差异。差异项以实际代码为准，待后续同步 `api.md`。
+> 本文件是 [api.md](api.md) 与 [openapi.json](openapi.json) 的补充，记录三端前端对后端端点的调用映射及差异核对结果。
 
 ## 1. 各端调用对应关系
 
-### 1.1 买家端 Web（shop-web）
+### 1.1 买家端 Web（`frontend/shop-web`）
 
 API 封装：`frontend/shop-web/src/api/{auth,cart,catalog,member,order,http}.ts`
 
-| 前端 API 模块 | 方法 | 后端端点 |
-| --- | --- | --- |
-| authApi | login | `POST /api/auth/login` |
-| authApi | register | `POST /api/auth/register` |
-| authApi | me | `GET /api/auth/me` |
-| catalogApi | categories | `GET /api/catalog/categories` |
-| catalogApi | products | `GET /api/catalog/products` |
-| catalogApi | product | `GET /api/catalog/products/{id}` |
-| cartApi | summary | `GET /api/cart` |
-| cartApi | addItem | `POST /api/cart/items` |
-| cartApi | updateItem | `PATCH /api/cart/items/{id}` |
-| cartApi | removeItem | `DELETE /api/cart/items/{id}` |
-| memberApi | profile | `GET /api/member/profile` |
-| memberApi | level | `GET /api/member/level` |
-| memberApi | addresses | `GET /api/member/addresses` |
-| memberApi | createAddress | `POST /api/member/addresses` |
-| memberApi | updateAddress | `PATCH /api/member/addresses/{id}` |
-| memberApi | removeAddress | `DELETE /api/member/addresses/{id}` |
-| orderApi | list | `GET /api/orders` |
-| orderApi | detail | `GET /api/orders/{id}` |
-| orderApi | create | `POST /api/orders` |
-| orderApi | cancel | `POST /api/orders/{id}/cancel` |
-| orderApi | confirm | `POST /api/orders/{id}/confirm` |
+| 前端 API 模块 | 方法 | 后端端点 | 备注 |
+| --- | --- | --- | --- |
+| authApi | login / register / me / logout | `POST /api/auth/login`、`POST /api/auth/register`、`GET /api/auth/me`、`POST /api/auth/logout` | 退出登录主动吊销令牌 |
+| catalogApi | categories / products / product | `GET /api/catalog/categories`、`GET /api/catalog/products`、`GET /api/catalog/products/{id}` | 分类带前端 5 分钟内存缓存 |
+| cartApi | summary / addItem / updateItem / removeItem | `GET /api/cart`、`POST /api/cart/items`、`PATCH /api/cart/items/{id}`、`DELETE /api/cart/items/{id}` | — |
+| memberApi | profile / level / addresses CRUD | `GET/PATCH /api/member/profile`、`GET /api/member/level`、`GET/POST/PATCH/DELETE /api/member/addresses` | — |
+| orderApi | list / detail / create / cancel / confirm | `GET/POST /api/orders`、`GET /api/orders/{id}`、`POST /api/orders/{id}/{cancel,confirm}` | `POST /api/orders` 携带 `Idempotency-Key` 请求头防重 |
 
-### 1.2 买家端小程序（mp-shop）
+### 1.2 买家端小程序（`frontend/mp-shop`）
 
 API 封装：`frontend/mp-shop/src/api/{auth,cart,catalog,member,order,http}.ts`
 
-调用端点与 shop-web 完全一致（同一套会员 API）。差异仅在 HTTP 客户端：`uni.request`（`mp-shop`）vs `axios`（`shop-web`）；401 时统一清 token 并触发 `auth:unauthorized` 事件。
+- 复用与 `shop-web` 相同的会员接口体系，HTTP 客户端采用 `uni.request` 替代 `axios`。
+- **微信小程序特有差异**：
+  - 微信登录：`POST /api/auth/wechat/login`
+  - 账号注销申请：`POST /api/member/account-deletion`
+  - 兼容 `wx.request` 不支持 `PATCH`：购物车改数量使用 `PUT /api/cart/items/{item_id}`，编辑地址使用 `PUT /api/member/addresses/{address_id}`。
+  - 下单同样支持 `Idempotency-Key` 防重，退出登录调用 `POST /api/auth/logout`。
 
-### 1.3 管理端 Web（admin-web）
+### 1.3 管理端 Web（`frontend/admin-web`）
 
 API 封装：`frontend/admin-web/src/api/admin.ts`（含登录与后台端点）。
 
 | 前端 API 方法 | 后端端点 | 说明 |
 | --- | --- | --- |
-| adminApi.login | `POST /api/auth/login` | 登录后校验 `role=admin` |
-| adminApi.getProducts | `GET /api/admin/products` | |
-| adminApi.getProductDetail | `GET /api/catalog/products/{id}` | 复用买家目录详情，获取 `level_prices` |
-| adminApi.createProduct | `POST /api/admin/products` | |
-| adminApi.updateProduct | `PATCH /api/admin/products/{id}` | |
-| adminApi.updateProductPrices | `PUT /api/admin/products/{id}/prices` | |
-| adminApi.getCategories | `GET /api/admin/categories` | |
-| adminApi.createCategory | `POST /api/admin/categories` | |
-| adminApi.updateCategory | `PATCH /api/admin/categories/{id}` | |
-| adminApi.deleteCategory | `DELETE /api/admin/categories/{id}` | |
-| adminApi.getOrders | `GET /api/admin/orders` | |
-| adminApi.shipOrder | `PATCH /api/admin/orders/{id}/ship` | |
-| adminApi.getPayments | `GET /api/admin/payments` | |
+| adminApi.login / logout | `POST /api/auth/login`、`POST /api/auth/logout` | 登录后校验 `role=admin`；401 统一跳转 `/admin/login` |
+| 商品 CRUD & 图片上传 | `GET/POST /api/admin/products`、`GET/PATCH /api/admin/products/{id}`、`POST /api/admin/uploads/image` | 对接真实后端图片上传接口 |
+| 分级价格管理 | `GET /api/admin/prices`、`PUT /api/admin/prices/batch`、`PUT /api/admin/products/{id}/prices` | 分页聚合查询 + 单事务批量调价，消除 N+1 |
+| 分类 CRUD | `GET/POST /api/admin/categories`、`PATCH/DELETE /api/admin/categories/{id}` | — |
+| 客户管理 | `GET /api/admin/customers`、`PATCH /api/admin/customers/{id}` | 支持 `keyword`/`limit`/`offset` |
+| 订单与发货 | `GET /api/admin/orders`、`PATCH /api/admin/orders/{id}/ship` | 支持 `status`/`limit`/`offset` 分页筛选 |
+| 支付流水 | `GET /api/admin/payments` | 支持 `status`/`limit`/`offset` 与 `CLOSED` 状态 |
 
-> 管理端集成状态：登录（`stores/auth.ts`）与商品/分类/价格/**客户**/订单/支付流水列表均已接入真实 API。详见下文差异核对。
+## 2. 接口契约核对状态
 
-## 2. api.md 与实际代码差异核对
-
-| # | 事项 | api.md 表述 | 实际代码 | 结论 |
-| --- | --- | --- | --- | --- |
-| 1 | 分类路径参数名 | `PATCH/DELETE /admin/categories/{id}` | `PATCH/DELETE /admin/categories/{category_id}`（`backend/app/api/admin.py`） | 语义一致，参数名以代码为准，待同步 api.md |
-| 2 | 订单发货路径参数名 | `PATCH /admin/orders/{id}/ship` | `PATCH /admin/orders/{order_id}/ship` | 同上 |
-| 3 | 客户管理端点 | 未在 api.md 列出 | 后端已实现 `GET/PATCH /admin/customers`（列表+指定等级，commit 2e446ba） | **已落地**，api.md 2.6 已补 |
-| 4 | `GET /auth/me` 返回字段 | `UserBrief`（含 phone） | `backend/app/api/auth.py::me` 未返回 `phone`（仅 id/username/role/level_code） | 差异待核对，建议补 `phone` 或统一口径 |
-| 5 | 下单库存时机 | api.md 第 3 节第 3 步「预占扣减库存」 | 与 `services/order.py` 一致（下单预占，回调不二次扣减） | 一致 |
-| 6 | 支付状态 | api.md 未列 `CLOSED` | `PaymentStatus.CLOSED` 存在，取消订单时 PENDING 流水转 CLOSED | api.md 建议补 `CLOSED` |
-
-> 说明：`api.md` 第 2.6 节的 `PATCH /admin/orders/{id}/ship` 与 `backend/app/api/admin.py` 路径参数名不一致，不影响调用（前端按实际端点路径拼装），但文档需同步。
-
-## 3. 已确认的接口事实（供后续维护）
-
-- 鉴权：`HTTPBearer` + JWT，`Authorization: Bearer <token>`；会员接口 `require_member`，管理接口 `require_admin`，价格接口 `get_optional_user`。
-- 错误响应统一 `{code, message, detail?}`；HTTP 401 未登录/凭证无效，403 角色无权限。
-- 支付回调 `POST /payment/notify/{channel}` 不鉴权，仅验签（MVP 桩）。
-- 前端两端 token 存储 key：shop-web 用 `hengtai_access_token`，admin-web 用 `admin_access_token`，mp-shop 用 `storage` 工具（见 `frontend/mp-shop/src/utils/storage.ts`）。
+| # | 核对项 | 状态 | 说明 |
+| --- | --- | --- | --- |
+| 1 | `openapi.json` 与代码同步 | 已自动化校验 | GitHub Actions CI 每次推送自动比对 `export_openapi.py` 输出与 `docs/api/openapi.json` |
+| 2 | 路径参数命名（`category_id` / `order_id`） | 已对齐 | `api.md` 与 `backend/app/api/admin.py` 已统一 |
+| 3 | 微信小程序 `PUT` 兼容别名 | 已落地 | 购物车与地址修改路由同时暴露 `PATCH` 与 `PUT` |
+| 4 | 管理端分级价批量读写 | 已落地 | 新增 `GET /api/admin/prices` 与 `PUT /api/admin/prices/batch` |
+| 5 | 支付状态 `CLOSED` 与对账表 | 已落地 | 取消订单时 `PENDING` 流水转 `CLOSED`；迟到成功回调记录 `payment_reconciliation` |
+| 6 | 三端 Token 存储键 | 独立隔离 | `shop-web`：`hengtai_access_token`；`admin-web`：`admin_access_token`；`mp-shop`：见 `utils/storage.ts` |

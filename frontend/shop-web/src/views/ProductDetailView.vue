@@ -31,11 +31,13 @@ function positiveInteger(value: unknown): number | undefined {
 
 const productId = computed(() => positiveInteger(route.params.id))
 const hasMemberPrice = computed(() => product.value?.price !== product.value?.retail_price)
+const canPurchase = computed(() => Boolean(product.value && product.value.status === 'ON_SALE' && product.value.stock > 0))
 
 async function loadProduct() {
   const currentRequestId = ++requestId
   const id = productId.value
   product.value = null
+  quantity.value = 1
   error.value = ''
   if (!id) {
     loading.value = false
@@ -58,9 +60,14 @@ async function loadProduct() {
 }
 
 async function addToCart() {
+  if (adding.value) return
   const current = product.value
   if (!current || current.status !== 'ON_SALE') {
     ElMessage.warning('该商品暂不可售')
+    return
+  }
+  if (current.stock <= 0) {
+    ElMessage.warning('该商品暂时缺货')
     return
   }
   if (!userStore.isLoggedIn) {
@@ -118,9 +125,9 @@ watch(productId, loadProduct, { immediate: true })
               <div><dt>所属分类</dt><dd><RouterLink :to="{ path: '/products', query: { category: product.category_id } }">查看同类商品</RouterLink></dd></div>
             </dl>
             <div class="buy-box">
-              <el-input-number v-model="quantity" :min="1" :max="product.stock || 1" :disabled="product.status !== 'ON_SALE'" size="large" aria-label="采购数量" />
-              <el-button type="primary" size="large" :loading="adding" :disabled="product.status !== 'ON_SALE'" @click="addToCart">
-                <el-icon style="margin-right: 6px"><ShoppingCart /></el-icon>加入购物车
+              <el-input-number v-model="quantity" :min="1" :max="Math.max(1, product.stock)" :disabled="!canPurchase" size="large" aria-label="采购数量" />
+              <el-button type="primary" size="large" :loading="adding" :disabled="!canPurchase" @click="addToCart">
+                <el-icon style="margin-right: 6px"><ShoppingCart /></el-icon>{{ product.status !== 'ON_SALE' ? '暂不可售' : product.stock <= 0 ? '暂时缺货' : '加入购物车' }}
               </el-button>
             </div>
             <div class="detail-actions">

@@ -1,9 +1,10 @@
-import type { CustomerLevel, OrderStatus } from '@/types/business'
+import type { CustomerLevel, OrderStatus, Payment } from '@/types/business'
+import { formatYuan } from '@/utils/money'
 
 type TagType = 'primary' | 'success' | 'warning' | 'info' | 'danger'
 
-export function formatMoney(value: number) {
-  return `¥${value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export function formatMoney(value: string | number) {
+  return formatYuan(value)
 }
 
 export function formatDateTime(value: string) {
@@ -25,4 +26,26 @@ export const orderStatusMeta: Record<OrderStatus, { label: string; type: TagType
   SHIPPED: { label: '已发货', type: 'primary' },
   COMPLETED: { label: '已完成', type: 'success' },
   CANCELLED: { label: '已取消', type: 'info' },
+}
+
+export const paymentStatusMeta: Record<Payment['status'], { label: string; type: TagType }> = {
+  SUCCESS: { label: '支付成功', type: 'success' },
+  PENDING: { label: '等待支付', type: 'warning' },
+  FAILED: { label: '支付失败', type: 'danger' },
+  CLOSED: { label: '已关闭', type: 'info' },
+}
+
+export function getLevelMeta(level: string | null | undefined): { label: string; type: TagType } {
+  if (level && level in levelMeta) return levelMeta[level as CustomerLevel]
+  return { label: level || '未指定', type: 'info' }
+}
+
+export function getOrderStatusMeta(status: string | null | undefined): { label: string; type: TagType } {
+  if (status && status in orderStatusMeta) return orderStatusMeta[status as OrderStatus]
+  return { label: status || '未知状态', type: 'info' }
+}
+
+export function getPaymentStatusMeta(status: string | null | undefined): { label: string; type: TagType } {
+  if (status && status in paymentStatusMeta) return paymentStatusMeta[status as Payment['status']]
+  return { label: status || '未知状态', type: 'info' }
 }

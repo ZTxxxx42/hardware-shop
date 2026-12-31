@@ -25,8 +25,11 @@ COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # 去除可能的 CRLF(Windows 检出)并赋予可执行权限,避免容器内 "no such file or directory"
 RUN sed -i 's/\r$//' /usr/local/bin/docker-entrypoint.sh && chmod +x /usr/local/bin/docker-entrypoint.sh
 
-# 非 root 运行(生产最佳实践)
-RUN addgroup --system app && adduser --system --ingroup app app
+# 非 root 运行(生产最佳实践)，并预建 /app/uploads 赋权 app 用户，
+# 避免挂载空 named volume uploads_data 时因 root 属主导致上传图片 PermissionError
+RUN addgroup --system app && adduser --system --ingroup app app \
+    && mkdir -p /app/uploads \
+    && chown -R app:app /app/uploads
 USER app
 
 EXPOSE 8000

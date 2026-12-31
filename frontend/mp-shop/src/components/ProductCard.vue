@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed, ref } from 'vue'
 import type { Product } from '@/types/catalog'
 import { formatPrice } from '@/utils/catalog'
 import { getErrorMessage } from '@/api/http'
@@ -9,6 +10,8 @@ import ProductArtwork from './ProductArtwork.vue'
 const props = defineProps<{ product: Product }>()
 
 const cartStore = useCartStore()
+const adding = ref(false)
+const purchasable = computed(() => props.product.status === 'ON_SALE' && props.product.stock > 0)
 
 function goDetail() {
   uni.navigateTo({ url: `/pages/product-detail/index?id=${props.product.id}` })
@@ -28,8 +31,13 @@ function askLogin(): Promise<boolean> {
 }
 
 async function addToCart() {
+  if (adding.value) return
   if (props.product.status !== 'ON_SALE') {
     uni.showToast({ title: '该商品暂不可售', icon: 'none' })
+    return
+  }
+  if (props.product.stock <= 0) {
+    uni.showToast({ title: '该商品暂时缺货', icon: 'none' })
     return
   }
   if (!ensureLogin()) {
@@ -38,11 +46,14 @@ async function addToCart() {
     goLogin(`/pages/product-detail/index?id=${props.product.id}`)
     return
   }
+  adding.value = true
   try {
     await cartStore.add(props.product.id, 1)
     uni.showToast({ title: '已加入购物车', icon: 'success' })
   } catch (error) {
     uni.showToast({ title: getErrorMessage(error, '加入购物车失败'), icon: 'none' })
+  } finally {
+    adding.value = false
   }
 }
 </script>
@@ -52,6 +63,7 @@ async function addToCart() {
     <view class="product-card__art" @tap="goDetail">
       <ProductArtwork :slug="product.main_image" :alt="product.name" />
       <view v-if="product.status !== 'ON_SALE'" class="product-card__tag">暂不可售</view>
+      <view v-else-if="product.stock <= 0" class="product-card__tag">暂时缺货</view>
     </view>
     <view class="product-card__info">
       <view class="product-card__name" @tap="goDetail">{{ product.name }}</view>
@@ -62,7 +74,7 @@ async function addToCart() {
         </view>
         <view
           class="product-card__cart"
-          :class="{ 'is-disabled': product.status !== 'ON_SALE' }"
+          :class="{ 'is-disabled': !purchasable || adding }"
           @tap="addToCart"
         >＋</view>
       </view>

@@ -14,7 +14,18 @@ const router = useRouter()
 const cartStore = useCartStore()
 const loading = ref(true)
 const error = ref('')
-const busyItem = ref<number | null>(null)
+const busyItems = ref<Set<number>>(new Set())
+
+function setItemBusy(id: number, busy: boolean) {
+  const next = new Set(busyItems.value)
+  if (busy) next.add(id)
+  else next.delete(id)
+  busyItems.value = next
+}
+
+function isItemBusy(id: number) {
+  return busyItems.value.has(id)
+}
 
 async function load() {
   loading.value = true
@@ -29,18 +40,19 @@ async function load() {
 }
 
 async function changeQuantity(item: CartItem, value: number | undefined) {
-  if (!value || value < 1 || value === item.quantity) return
-  busyItem.value = item.id
+  if (!value || value < 1 || value === item.quantity || isItemBusy(item.id)) return
+  setItemBusy(item.id, true)
   try {
     await cartStore.updateQuantity(item.id, value)
   } catch (requestError) {
     ElMessage.error(getErrorMessage(requestError, '修改数量失败，请稍后重试'))
   } finally {
-    busyItem.value = null
+    setItemBusy(item.id, false)
   }
 }
 
 async function removeItem(item: CartItem) {
+  if (isItemBusy(item.id)) return
   try {
     await ElMessageBox.confirm(`确定将“${item.name}”移出购物车吗？`, '移出商品', {
       type: 'warning',
@@ -50,14 +62,14 @@ async function removeItem(item: CartItem) {
   } catch {
     return
   }
-  busyItem.value = item.id
+  setItemBusy(item.id, true)
   try {
     await cartStore.remove(item.id)
     ElMessage.success('已移出购物车')
   } catch (requestError) {
     ElMessage.error(getErrorMessage(requestError, '删除失败，请稍后重试'))
   } finally {
-    busyItem.value = null
+    setItemBusy(item.id, false)
   }
 }
 
@@ -102,12 +114,12 @@ onMounted(load)
                 :model-value="item.quantity"
                 :min="1"
                 :max="999"
-                :disabled="busyItem === item.id"
+                :disabled="isItemBusy(item.id)"
                 aria-label="采购数量"
                 @change="changeQuantity(item, $event)"
               />
               <p class="line-subtotal"><span>小计</span><strong>¥{{ formatPrice(item.subtotal) }}</strong></p>
-              <el-button class="line-delete" text type="danger" :icon="Delete" :loading="busyItem === item.id" aria-label="移出购物车" @click="removeItem(item)" />
+              <el-button class="line-delete" text type="danger" :icon="Delete" :loading="isItemBusy(item.id)" aria-label="移出购物车" @click="removeItem(item)" />
             </div>
           </article>
         </div>

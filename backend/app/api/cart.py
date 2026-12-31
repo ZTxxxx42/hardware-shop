@@ -1,4 +1,4 @@
-"""购物车路由(会员)。"""
+"""购物车路由(会员)。同时暴露 PATCH 与 PUT 路由以兼容微信小程序 wx.request。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
@@ -30,6 +30,7 @@ def add_item(
 
 
 @router.patch("/items/{item_id}", response_model=CartSummary)
+@router.put("/items/{item_id}", response_model=CartSummary)
 def update_item(
     item_id: int,
     payload: CartItemUpdate,

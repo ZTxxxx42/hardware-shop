@@ -50,7 +50,7 @@ export interface ProductPayload {
   name: string
   model: string | null
   description: string | null
-  retail_price: number
+  retail_price: string
   stock: number
   status: string
   main_image: string | null
@@ -63,7 +63,32 @@ export interface ProductPriceItem {
 
 export interface ProductPricePayload {
   level_code: string
-  price: number
+  price: string
+}
+
+export interface AdminPriceRowOut {
+  product_id: number
+  sku_code: string
+  name: string
+  category_id: number
+  retail_price: string
+  stock: number
+  status: string
+  prices: ProductPriceItem[]
+}
+
+export interface BatchPriceUpdateItem {
+  product_id: number
+  prices: ProductPricePayload[]
+}
+
+export interface BatchPriceUpdateResponse {
+  updated_count: number
+}
+
+export interface UploadImageResponse {
+  filename: string
+  url: string
 }
 
 export interface PageResult<T> {
@@ -126,18 +151,29 @@ export interface OrderDetailOut extends OrderBriefOut {
 
 export const adminApi = {
   login: (data: { username: string; password: string }) => http.post<TokenResponse>('/api/auth/login', data),
+  logout: () => http.post<{ detail: string }>('/api/auth/logout'),
   getProducts: (params?: { page?: number; page_size?: number }) => http.get<PageResult<ProductBriefOut>>('/api/admin/products', { params }),
   getProductDetail: (id: number) => http.get<ProductDetailOut>(`/api/catalog/products/${id}`),
   createProduct: (data: ProductPayload) => http.post<ProductBriefOut>('/api/admin/products', data),
   updateProduct: (id: number, data: Partial<ProductPayload>) => http.patch<ProductBriefOut>(`/api/admin/products/${id}`, data),
+  uploadImage: (file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return http.post<UploadImageResponse>('/api/admin/uploads/image', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+  getPrices: (params?: { category_id?: number; keyword?: string; page?: number; page_size?: number }) =>
+    http.get<PageResult<AdminPriceRowOut>>('/api/admin/prices', { params }),
   updateProductPrices: (id: number, prices: ProductPricePayload[]) => http.put<ProductPriceItem[]>(`/api/admin/products/${id}/prices`, { prices }),
+  batchUpdatePrices: (items: BatchPriceUpdateItem[]) => http.put<BatchPriceUpdateResponse>('/api/admin/prices/batch', { items }),
   getCategories: () => http.get<CategoryOut[]>('/api/admin/categories'),
   createCategory: (data: CategoryPayload) => http.post<CategoryOut>('/api/admin/categories', data),
   updateCategory: (id: number, data: CategoryPayload) => http.patch<CategoryOut>(`/api/admin/categories/${id}`, data),
   deleteCategory: (id: number) => http.delete(`/api/admin/categories/${id}`),
-  getOrders: () => http.get<OrderBriefOut[]>('/api/admin/orders'),
+  getOrders: (params?: { status?: string; limit?: number; offset?: number }) => http.get<OrderBriefOut[]>('/api/admin/orders', { params }),
   shipOrder: (id: number, data: { carrier: string; tracking_no: string }) => http.patch<OrderDetailOut>(`/api/admin/orders/${id}/ship`, data),
-  getPayments: () => http.get<PaymentOut[]>('/api/admin/payments'),
-  getCustomers: (params?: { keyword?: string }) => http.get<CustomerOut[]>('/api/admin/customers', { params }),
+  getPayments: (params?: { status?: string; limit?: number; offset?: number }) => http.get<PaymentOut[]>('/api/admin/payments', { params }),
+  getCustomers: (params?: { keyword?: string; limit?: number; offset?: number }) => http.get<CustomerOut[]>('/api/admin/customers', { params }),
   updateCustomerLevel: (id: number, level_code: string) => http.patch<CustomerOut>(`/api/admin/customers/${id}`, { level_code }),
 }

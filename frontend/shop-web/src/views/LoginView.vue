@@ -15,9 +15,16 @@ const userStore = useUserStore()
 const cartStore = useCartStore()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
+const showDemoHint = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_HINT === 'true'
 const form = reactive({ username: '', password: '' })
 
-const redirect = computed(() => (typeof route.query.redirect === 'string' && route.query.redirect ? route.query.redirect : '/account'))
+const redirect = computed(() => {
+  const raw = route.query.redirect
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/login')) {
+    return raw
+  }
+  return '/account'
+})
 
 const rules: FormRules = {
   username: [{ required: true, message: '请输入会员账号', trigger: 'blur' }],
@@ -25,6 +32,7 @@ const rules: FormRules = {
 }
 
 async function submit() {
+  if (loading.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
   loading.value = true
@@ -57,12 +65,12 @@ async function submit() {
             <el-input v-model="form.username" size="large" placeholder="请输入会员账号" autocomplete="username" :prefix-icon="User" clearable />
           </el-form-item>
           <el-form-item label="登录密码" prop="password">
-            <el-input v-model="form.password" size="large" type="password" placeholder="请输入密码" autocomplete="current-password" :prefix-icon="Lock" show-password @keyup.enter="submit" />
+            <el-input v-model="form.password" size="large" type="password" placeholder="请输入密码" autocomplete="current-password" :prefix-icon="Lock" show-password />
           </el-form-item>
-          <el-button class="auth-submit" type="primary" size="large" :loading="loading" @click="submit">登录</el-button>
+          <el-button class="auth-submit" type="primary" size="large" native-type="submit" :loading="loading">登录</el-button>
         </el-form>
         <p class="auth-switch">还没有采购账户？<RouterLink to="/register">立即注册</RouterLink></p>
-        <p class="auth-tip">测试会员账号：member / member123</p>
+        <p v-if="showDemoHint" class="auth-tip">开发环境测试会员账号：member / member123</p>
       </div>
     </div>
   </section>

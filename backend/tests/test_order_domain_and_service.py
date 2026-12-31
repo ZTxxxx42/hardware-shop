@@ -1,9 +1,11 @@
-"""订单域与服务核心单元测试：分级定价、状态机、下单扣减与取消回补。"""
+"""订单域与服务核心单元测试：分级定价、状态机、下单扣减、幂等、下架拦截、取消回补与批处理排空。"""
 from __future__ import annotations
 
+import datetime as dt
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import event
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessError, InvalidStateTransitionError
@@ -17,13 +19,16 @@ from app.models import (
     CartItem,
     Category,
     CustomerLevel,
+    Order,
     Product,
     ProductPrice,
     User,
 )
 from app.schemas.order import OrderCreate
+from app.services import cart as cart_service
 from app.services import catalog as catalog_service
 from app.services import order as order_service
+from scripts.expire_orders import drain_expired_orders
 
 
 def test_resolve_product_price_and_fallback() -> None:
@@ -110,6 +115,72 @@ def test_create_and_cancel_order_locks_price_and_restores_stock(db: Session) -> 
         order_service.cancel_order(db, user, detail.id)
 
 
+def test_create_order_rejects_off_sale_product_and_supports_idempotency_key(db: Session) -> None:
+    user, address, product = _seed_order_fixture(db)
+
+    # 商品已下架时无法加购也无法下单
+    product.status = "OFF_SALE"
+    db.commit()
+    with pytest.raises(BusinessError, match="已下架"):
+        cart_service.add_item(db, user, product.id, 1)
+    with pytest.raises(BusinessError, match="已下架"):
+        order_service.create_order(db, user, OrderCreate(address_id=address.id, channel="wechat"))
+
+    # 恢复上架，验证 Idempotency-Key 幂等重放不重复扣减库存
+    product.status = "ON_SALE"
+    db.commit()
+    first = order_service.create_order(
+        db,
+        user,
+        OrderCreate(address_id=address.id, channel="wechat"),
+        idempotency_key="idem-key-001",
+    )
+    second = order_service.create_order(
+        db,
+        user,
+        OrderCreate(address_id=address.id, channel="wechat"),
+        idempotency_key="idem-key-001",
+    )
+    assert second.id == first.id
+    assert second.order_no == first.order_no
+    db.refresh(product)
+    assert product.stock == 7
+
+
+def test_list_cart_avoids_n_plus_1_queries(db: Session) -> None:
+    user, _address, _product = _seed_order_fixture(db)
+    for pid in range(2, 12):
+        db.add(
+            Product(
+                id=pid,
+                category_id=1,
+                name=f"商品-{pid}",
+                retail_price=Decimal("20.00"),
+                stock=100,
+                status="ON_SALE",
+            )
+        )
+        db.add(ProductPrice(product_id=pid, level_code="wholesale", price=Decimal("15.00")))
+        db.add(CartItem(user_id=user.id, product_id=pid, quantity=1))
+    db.commit()
+
+    query_count = 0
+
+    def _count_queries(*_args: object, **_kwargs: object) -> None:
+        nonlocal query_count
+        query_count += 1
+
+    event.listen(db.bind, "before_cursor_execute", _count_queries)
+    try:
+        summary = cart_service.list_cart(db, user)
+    finally:
+        event.remove(db.bind, "before_cursor_execute", _count_queries)
+
+    assert len(summary.items) == 11
+    # 1(CartItem) + 1(selectinload Product) + 1(batch_price_map) = 3 条 SQL，而非 1 + 2*11 = 23 条
+    assert query_count <= 4
+
+
 def test_list_products_batch_pricing_and_count(db: Session) -> None:
     user, _address, _product = _seed_order_fixture(db)
     page_member = catalog_service.list_products(db, user, page=1, page_size=10)
@@ -121,38 +192,42 @@ def test_list_products_batch_pricing_and_count(db: Session) -> None:
     assert page_guest.items[0].price == Decimal("10.00")
 
 
-def test_cancel_expired_orders_restores_stock_only_for_overdue(db: Session) -> None:
-    import datetime as dt
-
-    from app.models import Order
-
+def test_cancel_expired_orders_and_multi_batch_drain(db: Session) -> None:
     user, address, product = _seed_order_fixture(db)
-    detail = order_service.create_order(
-        db, user, OrderCreate(address_id=address.id, channel="wechat")
-    )
+    product.stock = 50
+    db.commit()
+
+    created_ids: list[int] = []
+    for idx in range(5):
+        if idx > 0:
+            db.add(CartItem(user_id=user.id, product_id=product.id, quantity=2))
+            db.commit()
+        detail = order_service.create_order(
+            db, user, OrderCreate(address_id=address.id, channel="wechat")
+        )
+        created_ids.append(detail.id)
+
     db.refresh(product)
-    assert product.stock == 7
+    # 3 + 2 + 2 + 2 + 2 = 11 件被预占
+    assert product.stock == 39
 
     # 尚未超时的订单不应被取消
     assert order_service.cancel_expired_orders(db, expire_minutes=30) == 0
-    db.refresh(product)
-    assert product.stock == 7
 
-    # 将创建时间回拨到 60 分钟前，验证自动取消与库存回补
-    order = db.get(Order, detail.id)
-    assert order is not None
-    order.created_at = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=60)
+    # 将全部 5 笔订单回拨至 60 分钟前，验证 batch_size=2 循环排空
+    overdue_time = dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=60)
+    for oid in created_ids:
+        order = db.get(Order, oid)
+        assert order is not None
+        order.created_at = overdue_time
     db.commit()
 
-    assert order_service.cancel_expired_orders(db, expire_minutes=30) == 1
-    db.refresh(order)
+    total_cancelled = drain_expired_orders(db, expire_minutes=30, batch_size=2)
+    assert total_cancelled == 5
     db.refresh(product)
-    assert order.status == OrderStatus.CANCELLED
-    assert product.stock == 10
-    # 再次执行幂等，不会重复回补
-    assert order_service.cancel_expired_orders(db, expire_minutes=30) == 0
-    db.refresh(product)
-    assert product.stock == 10
+    assert product.stock == 50
+    # 再次排空幂等返回 0
+    assert drain_expired_orders(db, expire_minutes=30, batch_size=2) == 0
 
 
 def test_auth_deps_rejects_malformed_sub_with_401(db: Session) -> None:
@@ -163,7 +238,11 @@ def test_auth_deps_rejects_malformed_sub_with_401(db: Session) -> None:
     from app.core.config import settings
     from app.core.deps import _auth_user_from_credentials
 
-    bad_token = jwt.encode({"sub": "not-an-int", "role": "member"}, settings.secret_key, algorithm="HS256")
+    bad_token = jwt.encode(
+        {"sub": "not-an-int", "role": "member", "tv": 0},
+        settings.secret_key,
+        algorithm="HS256",
+    )
     creds = HTTPAuthorizationCredentials(scheme="Bearer", credentials=bad_token)
     with pytest.raises(HTTPException) as exc_info:
         _auth_user_from_credentials(creds, db)

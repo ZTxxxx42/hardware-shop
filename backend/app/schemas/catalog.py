@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from app.schemas.common import ORMModel
+from app.schemas.common import LevelCode, MoneyDecimal, ORMModel
 
 
 class CategoryOut(ORMModel):
@@ -16,8 +16,8 @@ class CategoryOut(ORMModel):
 
 
 class ProductPriceItem(BaseModel):
-    level_code: str
-    price: Decimal = Field(ge=0)
+    level_code: LevelCode
+    price: MoneyDecimal
 
 
 class ProductBrief(BaseModel):

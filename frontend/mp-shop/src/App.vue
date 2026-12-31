@@ -2,17 +2,28 @@
 import { onLaunch } from '@dcloudio/uni-app'
 import { useUserStore } from '@/store/user'
 import { useCartStore } from '@/store/cart'
+import { getCurrentPageUrl, goLogin, LOGIN_PAGE } from '@/utils/auth'
+
+let redirectingToLogin = false
 
 onLaunch(() => {
   uni.$on('auth:unauthorized', () => {
     const userStore = useUserStore()
     userStore.logout()
     useCartStore().clear()
-    const pages = getCurrentPages()
-    const current = pages[pages.length - 1]
-    if (current && current.route && !current.route.startsWith('pages/login')) {
-      uni.navigateTo({ url: '/pages/login/index' })
+    if (redirectingToLogin) return
+    const currentUrl = getCurrentPageUrl()
+    const [pathname] = currentUrl.split('?')
+    if (pathname === LOGIN_PAGE) return
+    redirectingToLogin = true
+    const release = () => {
+      redirectingToLogin = false
     }
+    const fallbackTimer = setTimeout(release, 1500)
+    goLogin(currentUrl, () => {
+      clearTimeout(fallbackTimer)
+      setTimeout(release, 300)
+    })
   })
 })
 </script>

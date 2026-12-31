@@ -11,15 +11,18 @@
 前后端分离，**单体 FastAPI 后端 + 三个前端**：
 
 ```text
-买家端 Web（shop-web / Vue3 SPA）
-管理端 Web（admin-web / Vue3 SPA）
+买家端 Web（shop-web / Vue 3 SPA）
+管理端 Web（admin-web / Vue 3 SPA，挂载 /admin/）
 买家端小程序（mp-shop / uni-app，mp-weixin + h5）
-        │  HTTPS / REST JSON
+        │  HTTPS / REST JSON（X-Request-ID + JWT）
         ▼
-FastAPI 单体（api → services → domain → models）
+Nginx（静态资源 + /uploads/ + 限流 + 安全响应头 + 反向代理）
         │
         ▼
-PostgreSQL 16          微信/支付宝支付网关（桩实现）
+FastAPI 单体（api → services → domain → models） + order-expirer 回收器
+        │
+        ▼
+PostgreSQL 16（backend 内网隔离）     微信/支付宝支付网关（安全失败桩）
 ```
 
 架构决策、技术选型与部署拓扑见 [architecture/架构设计.md](architecture/架构设计.md)。
@@ -28,12 +31,13 @@ PostgreSQL 16          微信/支付宝支付网关（桩实现）
 
 | 层 | 选型 | 说明 |
 | --- | --- | --- |
-| 后端框架 | FastAPI + Pydantic v2 | FastAPI 0.115+ / Pydantic 2.7+ |
-| ORM / 迁移 | SQLAlchemy 2.0 + Alembic | 含 `pg_trgm` 检索索引迁移 |
-| 数据库 | PostgreSQL 16 | `psycopg3` 驱动，显式连接池 |
-| 认证 | PyJWT + 原生 `bcrypt` | 兼容 `$2b$` 哈希 |
-| Web 买家端 / 管理端 | Vue 3 + TypeScript + Vite 6 + Element Plus + Pinia | 按需引入 + `manualChunks` 拆包；管理端挂载 `/admin/` |
-| 小程序端 | uni-app（Vue 3）+ Pinia | 一套代码编译微信小程序与 H5 |
+| 后端框架 | FastAPI + Pydantic v2 | FastAPI 0.115+ / Pydantic 2.7+，结构化 JSON 日志 + `X-Request-ID` |
+| ORM / 迁移 | SQLAlchemy 2.0 + Alembic | 14 张表，含 `0003` `pg_trgm` 检索索引与 `0004` 约束/索引/对账表 |
+| 数据库 | PostgreSQL 16 | `psycopg3` 驱动，显式连接池与内网隔离 |
+| 认证 | PyJWT + 原生 `bcrypt` | 兼容 `$2b$` 哈希，支持 `token_version` 主动登出吊销 |
+| Web 买家端 / 管理端 | Vue 3.5 + TypeScript + Vite 6 + Element Plus + Pinia | `shop-web`（Pinia 3，按需引入）/ `admin-web`（Pinia 2，挂载 `/admin/`） |
+| 小程序端 | uni-app（Vue 3）+ Pinia 2 | 编译微信小程序与 H5，非 Tab 页面已拆入 `subPackages` |
+| 部署与 CI | Docker Compose + Nginx 1.27 + GitHub Actions | `deploy/snippets/` 安全头/路由复用、`deploy/backup-db.sh` 原子备份、`.github/workflows/ci.yml` |
 
 ## 4. 文档索引
 
@@ -52,11 +56,11 @@ PostgreSQL 16          微信/支付宝支付网关（桩实现）
 
 | 文档 | 说明 |
 | --- | --- |
-| [database/schema.md](database/schema.md) | 13 张表数据模型（权威） |
-| [database/seed-data.md](database/seed-data.md) | 种子数据（等级 / 分类 / 商品 / 分级价 / 测试账号） |
-| [api/api.md](api/api.md) | REST API 接口说明（权威） |
-| [api/openapi.json](api/openapi.json) | FastAPI 导出的 OpenAPI 3.1 Schema |
-| [api/api-client-mapping.md](api/api-client-mapping.md) | 各端调用对应关系与差异核对 |
+| [database/schema.md](database/schema.md) | 14 张表数据模型、索引与约束（权威） |
+| [database/seed-data.md](database/seed-data.md) | 种子数据（等级 / 分类 / 商品 / 分级价 / 演示账号） |
+| [api/api.md](api/api.md) | REST API 接口说明 |
+| [api/openapi.json](api/openapi.json) | FastAPI 导出的 OpenAPI 3.1 Schema（CI 自动校验同步） |
+| [api/api-client-mapping.md](api/api-client-mapping.md) | 三端调用对应关系与核对记录 |
 
 ### 前端、测试与运维
 
@@ -71,13 +75,11 @@ PostgreSQL 16          微信/支付宝支付网关（桩实现）
 ## 5. 快速开始
 
 ```bash
-# Docker Compose 一键启动（nginx + api + order-expirer + db）
-cp .env.example .env
+# Docker Compose 一键启动（自动初始化 .env 与随机 SECRET_KEY）
 ./up.sh                     # Linux / macOS / Git Bash；Windows PowerShell 用 .\up.ps1
-# 启动后终端会直接打印各页面地址与测试账号；也可原生执行：
-#   docker compose up -d --build && docker compose logs nginx
-# 首次需要种子数据时：
-docker compose exec api python -m scripts.seed
+
+# 开发/测试环境首次填充演示种子数据（生产请通过 SEED_*_PASSWORD 指定强口令）
+docker compose exec -e ALLOW_DEMO_SEED=true api python -m scripts.seed
 ```
 
-测试账号：`admin / admin123`（管理员）、`member / member123`（批发客户）。
+开发环境演示账号（仅 `ALLOW_DEMO_SEED=true` 首次写入）：`admin / admin123`（管理员）、`member / member123`（批发客户）。

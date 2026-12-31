@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { getApiBaseUrl } from '@/api/http'
 
 const props = withDefaults(defineProps<{ slug?: string | null; alt?: string }>(), { slug: null, alt: '' })
+
+const PLACEHOLDER = '/static/products/placeholder.png'
 
 const artwork: Record<string, string> = {
   bolt: '/static/products/bolt.png',
@@ -14,14 +17,40 @@ const artwork: Record<string, string> = {
   wrench: '/static/products/wrench.png',
 }
 
-const source = computed(() => {
-  const slug = props.slug?.trim().toLowerCase()
-  return (slug && artwork[slug]) || '/static/products/placeholder.png'
-})
+const loadFailed = ref(false)
+
+watch(
+  () => props.slug,
+  () => {
+    loadFailed.value = false
+  },
+)
+
+function resolveArtwork(rawInput?: string | null): string {
+  const raw = rawInput?.trim()
+  if (!raw) return PLACEHOLDER
+  if (raw.startsWith('//')) return PLACEHOLDER
+  if (/^https?:\/\//i.test(raw)) return raw
+  if (raw.startsWith('/uploads/')) {
+    return `${getApiBaseUrl()}${raw}`
+  }
+  if (raw.startsWith('/static/') && !raw.includes('..')) {
+    return raw
+  }
+  return artwork[raw.toLowerCase()] || PLACEHOLDER
+}
+
+const source = computed(() => (loadFailed.value ? PLACEHOLDER : resolveArtwork(props.slug)))
+
+function handleError() {
+  if (!loadFailed.value) {
+    loadFailed.value = true
+  }
+}
 </script>
 
 <template>
-  <image class="product-artwork" :src="source" :alt="alt" mode="aspectFit" />
+  <image class="product-artwork" :src="source" :alt="alt" mode="aspectFit" @error="handleError" />
 </template>
 
 <style scoped>

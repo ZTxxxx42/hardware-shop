@@ -1,4 +1,4 @@
-"""订单域模型：order / order_item / payment。"""
+"""订单域模型：order / order_item / payment / payment_reconciliation。"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -9,9 +9,11 @@ from sqlalchemy import (
     BigInteger,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -24,11 +26,30 @@ class Order(IntPkMixin, TimestampMixin, Base):
     """订单主表。order 为 SQL 保留字，SQLAlchemy 会为表名加引号。"""
 
     __tablename__ = "order"
+    __table_args__ = (
+        Index(
+            "uq_order_user_idempotency_key",
+            "user_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+        Index(
+            "ix_order_pending_created",
+            "created_at",
+            "id",
+            postgresql_where=text("status = 'PENDING_PAYMENT'"),
+            sqlite_where=text("status = 'PENDING_PAYMENT'"),
+        ),
+        Index("ix_order_user_id_desc", "user_id", "id"),
+    )
 
     order_no: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
     user_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("user.id", ondelete="RESTRICT"), nullable=False, index=True
     )
+    idempotency_key: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
@@ -66,6 +87,11 @@ class Order(IntPkMixin, TimestampMixin, Base):
         cascade="all, delete-orphan",
         passive_deletes=True,
     )
+    reconciliations: Mapped[list["PaymentReconciliation"]] = relationship(
+        back_populates="order",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+    )
 
 
 class OrderItem(CreatedAtMixin, IntPkMixin, Base):
@@ -91,6 +117,14 @@ class Payment(CreatedAtMixin, IntPkMixin, Base):
     __tablename__ = "payment"
     __table_args__ = (
         UniqueConstraint("order_id", "channel", name="uq_payment_order_channel"),
+        Index(
+            "uq_payment_channel_trade_no",
+            "channel",
+            "trade_no",
+            unique=True,
+            postgresql_where=text("trade_no IS NOT NULL"),
+            sqlite_where=text("trade_no IS NOT NULL"),
+        ),
     )
 
     # order_id 由复合唯一索引 (order_id, channel) 覆盖，无需单独索引。
@@ -111,3 +145,29 @@ class Payment(CreatedAtMixin, IntPkMixin, Base):
     paid_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     order: Mapped["Order"] = relationship(back_populates="payments")
+
+
+class PaymentReconciliation(CreatedAtMixin, IntPkMixin, Base):
+    """支付异常对账单：记录已取消订单收到延迟支付成功回调等需人工核销的事件。"""
+
+    __tablename__ = "payment_reconciliation"
+    __table_args__ = (
+        UniqueConstraint(
+            "order_id",
+            "channel",
+            "trade_no",
+            name="uq_payment_reconciliation_order_channel_trade",
+        ),
+    )
+
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("order.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    trade_no: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    order_status_at_notify: Mapped[str] = mapped_column(String(32), nullable=False)
+    reason: Mapped[str] = mapped_column(String(255), nullable=False)
+    raw_payload: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    order: Mapped["Order"] = relationship(back_populates="reconciliations")

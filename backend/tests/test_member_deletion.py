@@ -28,4 +28,7 @@ def test_account_deletion_request_is_idempotent_and_preserves_user(db: Session) 
     assert first.deletion_status == "PENDING"
     assert first.deletion_requested_at is not None
     assert second.deletion_requested_at == first.deletion_requested_at
-    assert db.get(User, user.id) is not None
+    persisted = db.get(User, user.id)
+    assert persisted is not None
+    # 首次提交注销会递增 token_version 以立即吊销现有 JWT；幂等重复调用不会无限递增
+    assert persisted.token_version == 1

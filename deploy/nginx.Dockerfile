@@ -32,15 +32,19 @@ RUN npm run build
 # ---- 阶段三:Nginx 运行时 ----
 FROM nginx:1.27-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
-# 去除可能的 CRLF(Windows 检出),避免 nginx 配置解析异常
-RUN sed -i 's/\r$//' /etc/nginx/conf.d/default.conf
+COPY deploy/snippets /etc/nginx/snippets
 COPY deploy/nginx-entrypoint.sh /usr/local/bin/nginx-entrypoint.sh
-# 去除可能的 CRLF 并赋予可执行权限(Windows 检出场景)
-RUN sed -i 's/\r$//' /usr/local/bin/nginx-entrypoint.sh \
+# 去除可能的 CRLF(Windows 检出),并赋予入口脚本可执行权限
+RUN sed -i 's/\r$//' /etc/nginx/conf.d/default.conf /etc/nginx/snippets/*.conf /usr/local/bin/nginx-entrypoint.sh \
     && chmod +x /usr/local/bin/nginx-entrypoint.sh
 COPY --from=shop-web-build /app/dist /usr/share/nginx/html/shop-web
 COPY --from=admin-web-build /app/dist /usr/share/nginx/html/admin-web
-# 启动时先打印访问地址/测试账号横幅，再由脚本转交官方 /docker-entrypoint.sh
+
+# 容器健康检查：命中轻量 /nginx-health 端点，不穿透后端
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD ["wget", "-q", "--spider", "http://127.0.0.1:80/nginx-health"]
+
+# 启动时先打印访问地址横幅，再由脚本转交官方 /docker-entrypoint.sh
 # （保留 /docker-entrypoint.d/ 配置初始化流程）
 # 注意：Docker 中声明 ENTRYPOINT 会清空基础镜像继承的 CMD，必须显式声明
 # 官方默认启动命令 nginx -g 'daemon off;'

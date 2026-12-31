@@ -14,8 +14,13 @@ export const orderApi = {
   detail(id: number | string): Promise<OrderDetail> {
     return request<OrderDetail>({ url: `/api/orders/${id}` })
   },
-  create(payload: OrderCreatePayload): Promise<OrderDetail> {
-    return request<OrderDetail>({ url: '/api/orders', method: 'POST', data: payload as unknown as Record<string, unknown> })
+  create(payload: OrderCreatePayload, options?: { idempotencyKey?: string }): Promise<OrderDetail> {
+    return request<OrderDetail>({
+      url: '/api/orders',
+      method: 'POST',
+      data: payload as unknown as Record<string, unknown>,
+      header: options?.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : undefined,
+    })
   },
   cancel(id: number | string): Promise<OrderDetail> {
     return request<OrderDetail>({ url: `/api/orders/${id}/cancel`, method: 'POST' })

@@ -1,9 +1,21 @@
 <script setup lang="ts">
+import { onMounted, ref } from 'vue'
 import { Location, Message, Phone } from '@element-plus/icons-vue'
+import { catalogApi } from '@/api/catalog'
+import type { Category } from '@/types/catalog'
 import BrandLogo from '@/components/BrandLogo.vue'
 import qrCodeUrl from '@/assets/contact/service-qr.png'
 
-const productLinks = ['手动工具', '电动工具', '紧固件', '建筑五金', '机械配件']
+const footerCategories = ref<Category[]>([])
+
+onMounted(async () => {
+  try {
+    const data = await catalogApi.categories()
+    footerCategories.value = [...data].sort((a, b) => a.sort - b.sort || a.id - b.id).slice(0, 5)
+  } catch {
+    footerCategories.value = []
+  }
+})
 </script>
 
 <template>
@@ -24,7 +36,10 @@ const productLinks = ['手动工具', '电动工具', '紧固件', '建筑五金
       </div>
       <div class="footer-column">
         <h3>产品分类</h3>
-        <RouterLink v-for="(item, index) in productLinks" :key="item" :to="{ path: '/products', query: { category: index + 1 } }">{{ item }}</RouterLink>
+        <template v-if="footerCategories.length">
+          <RouterLink v-for="item in footerCategories" :key="item.id" :to="{ path: '/products', query: { category: item.id } }">{{ item.name }}</RouterLink>
+        </template>
+        <RouterLink v-else to="/categories">浏览全部分类</RouterLink>
       </div>
       <div class="footer-contact">
         <h3>联系我们</h3>
@@ -39,7 +54,7 @@ const productLinks = ['手动工具', '电动工具', '紧固件', '建筑五金
     </div>
     <div class="footer-bottom container">
       <p>Copyright © 2025 恒泰五金商贸有限公司　版权所有　备案号：沪ICP备12345678号</p>
-      <div><a href="#privacy">隐私政策</a><span>|</span><a href="#terms">使用条款</a></div>
+      <div><RouterLink to="/support">服务条款</RouterLink><span>|</span><RouterLink to="/contact">联系与隐私咨询</RouterLink></div>
     </div>
   </footer>
 </template>

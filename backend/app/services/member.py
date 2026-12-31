@@ -1,4 +1,4 @@
-"""会员用例:资料、地址、等级信息。"""
+"""会员用例:资料、地址、等级信息、注销申请。"""
 from __future__ import annotations
 
 import datetime as dt
@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessError, NotFoundError
+from app.core.logging import audit_log
 from app.core.security import AuthUser
 from app.models import (  # 由 database agent 提供
     Address,
@@ -32,7 +33,9 @@ def request_account_deletion(db: Session, user: AuthUser) -> AccountDeletionOut:
     if user_row.deletion_status != "PENDING":
         user_row.deletion_status = "PENDING"
         user_row.deletion_requested_at = dt.datetime.now(dt.timezone.utc)
+        user_row.token_version += 1
         db.commit()
+        audit_log("member.account_deletion_requested", user_id=user.id)
     return AccountDeletionOut(
         deletion_status=user_row.deletion_status,
         deletion_requested_at=user_row.deletion_requested_at,
@@ -40,17 +43,19 @@ def request_account_deletion(db: Session, user: AuthUser) -> AccountDeletionOut:
 
 
 def get_profile(db: Session, user: AuthUser) -> ProfileOut:
-    user_row = db.get(User, user.id)
-    profile = db.scalars(select(MemberProfile).where(MemberProfile.user_id == user.id)).first()
-    level = None
-    if profile is not None and profile.level_code:
-        level = db.scalars(
-            select(CustomerLevel).where(CustomerLevel.code == profile.level_code)
-        ).first()
+    row = db.execute(
+        select(User, MemberProfile, CustomerLevel)
+        .outerjoin(MemberProfile, MemberProfile.user_id == User.id)
+        .outerjoin(CustomerLevel, CustomerLevel.code == MemberProfile.level_code)
+        .where(User.id == user.id)
+    ).first()
+    if row is None:
+        raise NotFoundError("用户不存在")
+    user_row, profile, level = row
     return ProfileOut(
-        user_id=user.id,
-        username=user.username,
-        phone=user_row.phone if user_row else None,
+        user_id=user_row.id,
+        username=user_row.username,
+        phone=user_row.phone,
         level_code=profile.level_code if profile else None,
         level_name=level.name if level else None,
         real_name=profile.real_name if profile else None,
@@ -75,10 +80,11 @@ def update_profile(db: Session, user: AuthUser, payload: ProfileUpdate) -> Profi
 
 
 def get_level(db: Session, user: AuthUser) -> LevelOut | None:
-    profile = db.scalars(select(MemberProfile).where(MemberProfile.user_id == user.id)).first()
-    if profile is None or not profile.level_code:
-        return None
-    level = db.scalars(select(CustomerLevel).where(CustomerLevel.code == profile.level_code)).first()
+    level = db.scalars(
+        select(CustomerLevel)
+        .join(MemberProfile, MemberProfile.level_code == CustomerLevel.code)
+        .where(MemberProfile.user_id == user.id)
+    ).first()
     if level is None:
         return None
     return LevelOut(code=level.code, name=level.name, sort=level.sort)

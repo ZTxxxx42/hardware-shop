@@ -44,12 +44,19 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem(USER_KEY, JSON.stringify(user.value))
   }
 
-  function logout() {
+  function clearSession() {
     token.value = ''
     user.value = null
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
   }
 
-  return { token, user, isAuthenticated, login, logout }
+  async function logout() {
+    if (token.value) {
+      await adminApi.logout().catch(() => {})
+    }
+    clearSession()
+  }
+
+  return { token, user, isAuthenticated, login, logout, clearSession }
 })

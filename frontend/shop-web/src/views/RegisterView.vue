@@ -39,6 +39,7 @@ const rules: FormRules = {
 }
 
 async function submit() {
+  if (loading.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
   loading.value = true
@@ -83,7 +84,7 @@ async function submit() {
           <el-form-item label="手机号码" prop="phone">
             <el-input v-model="form.phone" size="large" placeholder="请输入手机号（选填）" :prefix-icon="Phone" clearable />
           </el-form-item>
-          <el-button class="auth-submit" type="primary" size="large" :loading="loading" @click="submit">注册并登录</el-button>
+          <el-button class="auth-submit" type="primary" size="large" native-type="submit" :loading="loading">注册并登录</el-button>
         </el-form>
         <p class="auth-switch">已有采购账户？<RouterLink to="/login">返回登录</RouterLink></p>
       </div>

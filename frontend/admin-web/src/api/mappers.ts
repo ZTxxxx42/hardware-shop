@@ -9,6 +9,7 @@ import type {
 } from './admin'
 import type { Category, Customer, Order, OrderStatus, Payment, Product } from '@/types/business'
 import { formatDateTime } from '@/utils/format'
+import { normalizeDecimalString } from '@/utils/money'
 
 export function mapCategory(item: CategoryOut, productCount = 0): Category {
   return {
@@ -27,7 +28,7 @@ export function mapProduct(item: ProductBriefOut, categoryName = '未分类'): P
     categoryId: item.category_id,
     categoryName,
     model: item.model ?? '',
-    retailPrice: Number(item.retail_price),
+    retailPrice: normalizeDecimalString(item.retail_price),
     stock: item.stock,
     status: item.status === 'ON_SALE' || item.status === 'ON' ? 'ON' : 'OFF',
     mainImage: item.main_image ?? '',
@@ -48,9 +49,9 @@ export function mapOrder(item: OrderBriefOut): Order {
     id: item.id,
     orderNo: item.order_no,
     status: item.status as OrderStatus,
-    productAmount: Number(item.product_amount),
-    freightAmount: Number(item.freight_amount),
-    totalAmount: Number(item.total_amount),
+    productAmount: normalizeDecimalString(item.product_amount),
+    freightAmount: normalizeDecimalString(item.freight_amount),
+    totalAmount: normalizeDecimalString(item.total_amount),
     items: [],
     remark: item.remark,
     carrier: item.carrier,
@@ -68,9 +69,9 @@ export function mapOrderDetail(item: OrderDetailOut): Order {
     items: item.items.map((product) => ({
       id: product.id,
       productName: product.product_name,
-      price: Number(product.price),
+      price: normalizeDecimalString(product.price),
       quantity: product.quantity,
-      subtotal: Number(product.subtotal),
+      subtotal: normalizeDecimalString(product.subtotal),
     })),
     receiver: address?.receiver,
     phone: address?.phone,
@@ -86,8 +87,8 @@ export function mapPayment(item: PaymentOut, orders: Map<number, Order>): Paymen
     orderId: item.order_id,
     orderNo: order?.orderNo ?? `订单 #${item.order_id}`,
     tradeNo: item.trade_no ?? '—',
-    channel: item.channel === 'alipay' ? 'alipay' : 'wechat',
-    amount: Number(item.amount),
+    channel: item.channel === 'alipay' ? 'alipay' : item.channel === 'wechat' ? 'wechat' : item.channel,
+    amount: normalizeDecimalString(item.amount),
     orderAmount: order?.totalAmount ?? null,
     status: item.status as Payment['status'],
     paidAt: item.paid_at ? formatDateTime(item.paid_at) : undefined,

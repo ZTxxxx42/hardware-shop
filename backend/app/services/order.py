@@ -10,9 +10,11 @@ import secrets
 from decimal import Decimal
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import BusinessError, NotFoundError
+from app.core.logging import audit_log
 from app.core.security import AuthUser
 from app.domain.inventory import assert_stock_sufficient, deduct_stock, restore_stock
 from app.domain.order_state import OrderStatus, assert_transition
@@ -34,6 +36,7 @@ from app.schemas.order import (
     OrderShipRequest,
 )
 from app.schemas.payment import PaymentOut
+from app.services.catalog import ON_SALE_STATUS
 from app.services.common import batch_price_map, calculate_freight
 
 
@@ -83,13 +86,37 @@ def _order_detail(db: Session, order: Order) -> OrderDetail:
     )
 
 
-def create_order(db: Session, user: AuthUser, payload: OrderCreate) -> OrderDetail:
+def _find_by_idempotency_key(db: Session, user_id: int, key: str) -> Order | None:
+    return db.scalars(
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.payments))
+        .where(Order.user_id == user_id, Order.idempotency_key == key)
+    ).first()
+
+
+def create_order(
+    db: Session,
+    user: AuthUser,
+    payload: OrderCreate,
+    *,
+    idempotency_key: str | None = None,
+) -> OrderDetail:
+    normalized_key = idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
+    if normalized_key is not None:
+        existing_order = _find_by_idempotency_key(db, user.id, normalized_key)
+        if existing_order is not None:
+            return _order_detail(db, existing_order)
+
     address = db.get(Address, payload.address_id)
     if address is None or address.user_id != user.id:
         raise BusinessError("收货地址不存在")
 
+    # 按 id 升序锁定购物车行，防止并发重复下单导致重复扣库存或 StaleDataError
     cart_items = db.scalars(
-        select(CartItem).where(CartItem.user_id == user.id).order_by(CartItem.product_id)
+        select(CartItem)
+        .where(CartItem.user_id == user.id)
+        .order_by(CartItem.id)
+        .with_for_update()
     ).all()
     if not cart_items:
         raise BusinessError("购物车为空,无法下单")
@@ -106,13 +133,14 @@ def create_order(db: Session, user: AuthUser, payload: OrderCreate) -> OrderDeta
     price_maps = batch_price_map(db, product_ids)
 
     product_amount = Decimal("0")
+    qty_by_product: dict[int, int] = {}
     prepared: list[tuple[Product, Decimal, int, Decimal]] = []
     for ci in cart_items:
         product = product_map.get(ci.product_id)
-        if product is None:
+        if product is None or product.status != ON_SALE_STATUS:
             raise BusinessError("购物车中存在已下架商品")
-        # 预占前先校验库存
-        assert_stock_sufficient(product.stock, ci.quantity)
+        qty_by_product[product.id] = qty_by_product.get(product.id, 0) + ci.quantity
+        assert_stock_sufficient(product.stock, qty_by_product[product.id])
         price = resolve_product_price(
             product.retail_price, user.level_code, price_maps.get(product.id, {})
         )
@@ -125,6 +153,7 @@ def create_order(db: Session, user: AuthUser, payload: OrderCreate) -> OrderDeta
 
     order = Order(
         user_id=user.id,
+        idempotency_key=normalized_key,
         order_no=_gen_order_no(),
         status=OrderStatus.PENDING_PAYMENT,
         product_amount=product_amount,
@@ -138,40 +167,73 @@ def create_order(db: Session, user: AuthUser, payload: OrderCreate) -> OrderDeta
         created_at=dt.datetime.now(dt.timezone.utc),
     )
     db.add(order)
-    db.flush()
+    try:
+        db.flush()
 
-    for product, price, quantity, sub in prepared:
-        product.stock = deduct_stock(product.stock, quantity)  # 预占扣减
+        for product, price, quantity, sub in prepared:
+            product.stock = deduct_stock(product.stock, quantity)  # 预占扣减
+            db.add(
+                OrderItem(
+                    order_id=order.id,
+                    product_id=product.id,
+                    product_name=product.name,
+                    price=price,
+                    quantity=quantity,
+                    subtotal=sub,
+                )
+            )
+
         db.add(
-            OrderItem(
+            Payment(
                 order_id=order.id,
-                product_id=product.id,
-                product_name=product.name,
-                price=price,
-                quantity=quantity,
-                subtotal=sub,
+                channel=payload.channel,
+                amount=total_amount,
+                status=PaymentStatus.PENDING,
             )
         )
 
-    db.add(
-        Payment(
-            order_id=order.id,
-            channel=payload.channel,
-            amount=total_amount,
-            status=PaymentStatus.PENDING,
-        )
+        for ci in cart_items:
+            db.delete(ci)
+
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if normalized_key is not None:
+            existing_order = _find_by_idempotency_key(db, user.id, normalized_key)
+            if existing_order is not None:
+                return _order_detail(db, existing_order)
+        raise
+
+    loaded = db.scalars(
+        select(Order)
+        .options(selectinload(Order.items), selectinload(Order.payments))
+        .where(Order.id == order.id)
+    ).first()
+    result_order = loaded or order
+    audit_log(
+        "order.created",
+        user_id=user.id,
+        order_id=result_order.id,
+        order_no=result_order.order_no,
+        total_amount=str(result_order.total_amount),
     )
-
-    for ci in cart_items:
-        db.delete(ci)
-
-    db.commit()
-    db.refresh(order)
-    return _order_detail(db, order)
+    return _order_detail(db, result_order)
 
 
-def list_orders(db: Session, user: AuthUser) -> list[OrderBrief]:
-    rows = db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.id.desc())).all()
+def list_orders(
+    db: Session,
+    user: AuthUser,
+    *,
+    limit: int = 50,
+    offset: int = 0,
+) -> list[OrderBrief]:
+    rows = db.scalars(
+        select(Order)
+        .where(Order.user_id == user.id)
+        .order_by(Order.id.desc())
+        .offset(offset)
+        .limit(limit)
+    ).all()
     return [
         OrderBrief(
             id=o.id,
@@ -232,6 +294,7 @@ def cancel_order(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
         if payment.status == PaymentStatus.PENDING:
             payment.status = PaymentStatus.CLOSED
     db.commit()
+    audit_log("order.cancelled", user_id=user.id, order_id=order.id, order_no=order.order_no)
     return _order_detail(db, order)
 
 
@@ -240,12 +303,14 @@ def confirm_receipt(db: Session, user: AuthUser, order_id: int) -> OrderDetail:
         select(Order)
         .options(selectinload(Order.items), selectinload(Order.payments))
         .where(Order.id == order_id)
+        .with_for_update()
     ).first()
     if order is None or order.user_id != user.id:
         raise NotFoundError("订单不存在")
     assert_transition(order.status, OrderStatus.COMPLETED)
     order.status = OrderStatus.COMPLETED
     db.commit()
+    audit_log("order.completed", user_id=user.id, order_id=order.id, order_no=order.order_no)
     return _order_detail(db, order)
 
 
@@ -265,6 +330,13 @@ def ship_order(db: Session, order_id: int, payload: OrderShipRequest) -> OrderDe
     order.shipped_at = dt.datetime.now(dt.timezone.utc)
     order.status = OrderStatus.SHIPPED
     db.commit()
+    audit_log(
+        "order.shipped",
+        order_id=order.id,
+        order_no=order.order_no,
+        carrier=order.carrier,
+        tracking_no=order.tracking_no,
+    )
     return _order_detail(db, order)
 
 
@@ -320,4 +392,5 @@ def cancel_expired_orders(
         cancelled_count += 1
 
     db.commit()
+    audit_log("order.expired_batch_cancelled", count=cancelled_count)
     return cancelled_count

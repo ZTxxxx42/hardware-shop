@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { API_BASE_URL } from '@/api/http'
 import boltUrl from '@/assets/products/bolt.webp'
 import nutUrl from '@/assets/products/nut.webp'
 import washerUrl from '@/assets/products/washer.webp'
@@ -24,7 +25,14 @@ const artwork: Record<string, string> = {
 const source = computed(() => {
   const raw = props.slug?.trim()
   if (!raw) return placeholderUrl
-  if (raw.startsWith('/') || raw.startsWith('http://') || raw.startsWith('https://')) {
+  if (raw.startsWith('//')) return placeholderUrl
+  if (raw.startsWith('http://') || raw.startsWith('https://')) {
+    return raw
+  }
+  if (raw.startsWith('/')) {
+    if (raw.startsWith('/uploads/') && /^https?:\/\//i.test(API_BASE_URL)) {
+      return `${API_BASE_URL.replace(/\/$/, '')}${raw}`
+    }
     return raw
   }
   return artwork[raw.toLowerCase()] || placeholderUrl

@@ -12,7 +12,7 @@ from app.schemas.payment import PaymentOut
 
 
 class OrderCreate(BaseModel):
-    address_id: int
+    address_id: int = Field(gt=0)
     channel: PaymentChannel = PaymentChannel.WECHAT
     remark: str | None = Field(default=None, max_length=500)
 

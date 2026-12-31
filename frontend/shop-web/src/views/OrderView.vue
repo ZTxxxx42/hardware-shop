@@ -16,6 +16,7 @@ const drawerOpen = ref(false)
 const detailLoading = ref(false)
 const detail = ref<OrderDetail | null>(null)
 const actionOrderId = ref<number | null>(null)
+let detailRequestId = 0
 
 const statusMap: Record<string, { label: string; type: TagType }> = {
   PENDING_PAYMENT: { label: '待支付', type: 'warning' },
@@ -25,12 +26,23 @@ const statusMap: Record<string, { label: string; type: TagType }> = {
   CANCELLED: { label: '已取消', type: 'info' },
 }
 
+const paymentStatusMap: Record<string, string> = {
+  SUCCESS: '已支付',
+  PENDING: '待支付',
+  FAILED: '支付失败',
+  CLOSED: '已关闭',
+}
+
 function statusLabel(status: string): string {
   return statusMap[status]?.label ?? status
 }
 
 function statusType(status: string): TagType {
   return statusMap[status]?.type ?? 'info'
+}
+
+function paymentStatusLabel(status: string): string {
+  return paymentStatusMap[status] ?? status
 }
 
 function formatDate(value: string): string {
@@ -53,20 +65,25 @@ async function loadOrders() {
 }
 
 async function openDetail(order: OrderBrief) {
+  const currentRequestId = ++detailRequestId
   drawerOpen.value = true
   detail.value = null
   detailLoading.value = true
   try {
-    detail.value = await orderApi.detail(order.id)
+    const data = await orderApi.detail(order.id)
+    if (currentRequestId !== detailRequestId) return
+    detail.value = data
   } catch (requestError) {
+    if (currentRequestId !== detailRequestId) return
     ElMessage.error(getErrorMessage(requestError, '订单详情加载失败'))
     drawerOpen.value = false
   } finally {
-    detailLoading.value = false
+    if (currentRequestId === detailRequestId) detailLoading.value = false
   }
 }
 
 async function cancelOrder(order: OrderBrief) {
+  if (actionOrderId.value !== null) return
   try {
     await ElMessageBox.confirm(`确定取消订单 ${order.order_no} 吗？`, '取消订单', {
       type: 'warning',
@@ -90,6 +107,7 @@ async function cancelOrder(order: OrderBrief) {
 }
 
 async function confirmOrder(order: OrderBrief) {
+  if (actionOrderId.value !== null) return
   try {
     await ElMessageBox.confirm('确认已收到全部商品？', '确认收货', {
       type: 'success',
@@ -172,7 +190,17 @@ onMounted(loadOrders)
               <span>¥{{ formatPrice(item.subtotal) }}</span>
             </div>
           </div>
-          <div class="detail-block">
+          <div v-if="detail.remark" class="detail-block">
+            <h3>订单备注</h3>
+            <p>{{ detail.remark }}</p>
+          </div>
+          <div v-if="detail.carrier || detail.tracking_no || detail.shipped_at" class="detail-block">
+            <h3>物流信息</h3>
+            <p>物流公司：{{ detail.carrier || '待补充' }}</p>
+            <p>物流单号：{{ detail.tracking_no || '待补充' }}</p>
+            <p v-if="detail.shipped_at">发货时间：{{ formatDate(detail.shipped_at) }}</p>
+          </div>
+          <div v-if="detail.address_snapshot" class="detail-block">
             <h3>收货地址</h3>
             <p>{{ detail.address_snapshot.receiver }} · {{ detail.address_snapshot.phone }}</p>
             <p>{{ detail.address_snapshot.region }} {{ detail.address_snapshot.detail }}</p>
@@ -182,7 +210,7 @@ onMounted(loadOrders)
             <p v-if="detail.payments.length === 0">暂无支付记录</p>
             <div v-for="payment in detail.payments" :key="payment.id" class="detail-line">
               <div><strong>{{ payment.channel === 'wechat' ? '微信支付' : payment.channel === 'alipay' ? '支付宝' : payment.channel }}</strong><span>¥{{ formatPrice(payment.amount) }}</span></div>
-              <span>{{ payment.status === 'PAID' ? '已支付' : '待支付' }}</span>
+              <span>{{ paymentStatusLabel(payment.status) }}</span>
             </div>
           </div>
           <div class="detail-total">

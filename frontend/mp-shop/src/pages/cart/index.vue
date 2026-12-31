@@ -15,7 +15,7 @@ const cartStore = useCartStore()
 const loading = ref(true)
 const error = ref('')
 const needsLogin = ref(false)
-const busyItem = ref<number | null>(null)
+const mutating = ref(false)
 
 async function load() {
   if (!ensureLogin()) {
@@ -41,18 +41,19 @@ function goDetail(item: CartItem) {
 }
 
 async function changeQuantity(item: CartItem, value: number) {
-  if (value < 1 || value === item.quantity) return
-  busyItem.value = item.id
+  if (mutating.value || value < 1 || value === item.quantity) return
+  mutating.value = true
   try {
     await cartStore.updateQuantity(item.id, value)
   } catch (requestError) {
     uni.showToast({ title: getErrorMessage(requestError, '修改数量失败'), icon: 'none' })
   } finally {
-    busyItem.value = null
+    mutating.value = false
   }
 }
 
 async function removeItem(item: CartItem) {
+  if (mutating.value) return
   const confirmed = await new Promise<boolean>((resolve) => {
     uni.showModal({
       title: '移出商品',
@@ -64,20 +65,20 @@ async function removeItem(item: CartItem) {
     })
   })
   if (!confirmed) return
-  busyItem.value = item.id
+  mutating.value = true
   try {
     await cartStore.remove(item.id)
     uni.showToast({ title: '已移出购物车', icon: 'success' })
   } catch (requestError) {
     uni.showToast({ title: getErrorMessage(requestError, '删除失败'), icon: 'none' })
   } finally {
-    busyItem.value = null
+    mutating.value = false
   }
 }
 
 function goCheckout() {
-  if (cartStore.items.length === 0) return
-  uni.navigateTo({ url: '/pages/checkout/index' })
+  if (mutating.value || cartStore.items.length === 0) return
+  uni.navigateTo({ url: '/packages/checkout/index' })
 }
 
 function goProducts() {
@@ -122,19 +123,19 @@ onShow(load)
               :model-value="item.quantity"
               :min="1"
               :max="999"
-              :disabled="busyItem === item.id"
+              :disabled="mutating"
               @update:model-value="(value: number) => changeQuantity(item, value)"
             />
             <view class="cart-line__foot">
               <text class="cart-line__subtotal">小计 ¥{{ formatPrice(item.subtotal) }}</text>
-              <text class="cart-line__remove" @tap="removeItem(item)">删除</text>
+              <text class="cart-line__remove" :class="{ 'is-disabled': mutating }" @tap="removeItem(item)">删除</text>
             </view>
           </view>
         </view>
       </view>
     </view>
 
-    <view v-if="!loading && !error && cartStore.items.length > 0" class="cart-bar">
+    <view v-if="!needsLogin && !loading && !error && cartStore.items.length > 0" class="cart-bar">
       <view class="cart-bar__summary">
         <view class="cart-bar__total">
           <text class="cart-bar__total-label">合计</text>
@@ -144,7 +145,7 @@ onShow(load)
           商品 ¥{{ formatPrice(cartStore.productAmount) }} · 运费 {{ isZeroAmount(cartStore.freightAmount) ? '免运费' : `¥${formatPrice(cartStore.freightAmount)}` }}
         </text>
       </view>
-      <button class="btn btn-primary cart-bar__btn" @tap="goCheckout">去结算</button>
+      <button class="btn btn-primary cart-bar__btn" :disabled="mutating" @tap="goCheckout">去结算</button>
     </view>
   </view>
 </template>
@@ -167,7 +168,8 @@ onShow(load)
 .cart-line__foot { display: flex; flex-direction: column; align-items: flex-end; gap: 8rpx; }
 .cart-line__subtotal { color: var(--price); font-family: Arial, sans-serif; font-size: 26rpx; font-weight: 600; }
 .cart-line__remove { color: var(--muted); font-size: 22rpx; }
-.cart-bar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 20; display: flex; align-items: center; gap: 24rpx; padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom)); background: var(--white); border-top: 1rpx solid var(--line); box-shadow: 0 -8rpx 26rpx rgb(27 62 96 / 8%); }
+.cart-line__remove.is-disabled { opacity: 0.45; }
+.cart-bar { position: fixed; right: 0; bottom: var(--window-bottom, 0px); left: 0; z-index: 20; display: flex; align-items: center; gap: 24rpx; padding: 20rpx 24rpx calc(20rpx + env(safe-area-inset-bottom)); background: var(--white); border-top: 1rpx solid var(--line); box-shadow: 0 -8rpx 26rpx rgb(27 62 96 / 8%); }
 .cart-bar__summary { min-width: 0; flex: 1; }
 .cart-bar__total { display: flex; align-items: baseline; gap: 12rpx; }
 .cart-bar__total-label { color: var(--ink-soft); font-size: 26rpx; font-weight: 600; }

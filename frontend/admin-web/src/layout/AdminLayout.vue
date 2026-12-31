@@ -33,10 +33,14 @@ function toggleSidebar() {
 }
 async function handleCommand(command: string) {
   if (command !== 'logout') return
-  await ElMessageBox.confirm('退出后需要重新登录管理后台。', '确认退出', {
-    confirmButtonText: '退出登录', cancelButtonText: '取消', type: 'warning',
-  })
-  auth.logout()
+  try {
+    await ElMessageBox.confirm('退出后需要重新登录管理后台。', '确认退出', {
+      confirmButtonText: '退出登录', cancelButtonText: '取消', type: 'warning',
+    })
+  } catch {
+    return
+  }
+  await auth.logout()
   await router.replace('/login')
 }
 watch(() => route.fullPath, () => { mobileOpen.value = false })

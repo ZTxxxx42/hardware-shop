@@ -1,7 +1,7 @@
-"""订单路由(会员)。"""
+"""订单路由(会员)。支持 Idempotency-Key 防重下单与分页查询。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db, require_member
@@ -15,18 +15,21 @@ router = APIRouter(prefix="/orders", tags=["订单"], dependencies=[Depends(requ
 @router.post("", response_model=OrderDetail, status_code=201)
 def create_order(
     payload: OrderCreate,
+    idempotency_key: str | None = Header(default=None, alias="Idempotency-Key", max_length=64),
     db: Session = Depends(get_db),
     user: AuthUser = Depends(require_member),
 ) -> OrderDetail:
-    return order_service.create_order(db, user, payload)
+    return order_service.create_order(db, user, payload, idempotency_key=idempotency_key)
 
 
 @router.get("", response_model=list[OrderBrief])
 def list_orders(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
     user: AuthUser = Depends(require_member),
 ) -> list[OrderBrief]:
-    return order_service.list_orders(db, user)
+    return order_service.list_orders(db, user, limit=limit, offset=offset)
 
 
 @router.get("/{order_id}", response_model=OrderDetail)

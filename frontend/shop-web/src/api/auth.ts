@@ -14,4 +14,8 @@ export const authApi = {
     const { data } = await http.get<AuthUser>('/api/auth/me')
     return data
   },
+  async logout(): Promise<{ detail: string }> {
+    const { data } = await http.post<{ detail: string }>('/api/auth/logout')
+    return data
+  },
 }

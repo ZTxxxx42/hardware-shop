@@ -5,7 +5,7 @@ withDefaults(defineProps<{ align?: 'left' | 'center'; quiet?: boolean }>(), {
 })
 
 function openLegal(tab: 'privacy' | 'agreement') {
-  uni.navigateTo({ url: `/pages/legal/index?tab=${tab}` })
+  uni.navigateTo({ url: `/packages/legal/index?tab=${tab}` })
 }
 </script>
 

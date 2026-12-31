@@ -1,10 +1,4 @@
 {
-  "easycom": {
-    "autoscan": true,
-    "custom": {
-      "^uni-(.*)": "@dcloudio/uni-ui/lib/uni-$1/uni-$1.vue"
-    }
-  },
   "pages": [
     {
       "path": "pages/index/index",
@@ -47,42 +41,49 @@
       "style": {
         "navigationBarTitleText": "搜索商品"
       }
-    },
+    }
+  ],
+  "subPackages": [
     {
-      "path": "pages/checkout/index",
-      "style": {
-        "navigationBarTitleText": "结算下单"
-      }
-    },
-    {
-      "path": "pages/orders/index",
-      "style": {
-        "navigationBarTitleText": "订单中心"
-      }
-    },
-    {
-      "path": "pages/order-detail/index",
-      "style": {
-        "navigationBarTitleText": "订单详情"
-      }
-    },
-    {
-      "path": "pages/address/index",
-      "style": {
-        "navigationBarTitleText": "地址管理"
-      }
-    },
-    {
-      "path": "pages/login/index",
-      "style": {
-        "navigationBarTitleText": "会员登录"
-      }
-    },
-    {
-      "path": "pages/legal/index",
-      "style": {
-        "navigationBarTitleText": "协议与隐私"
-      }
+      "root": "packages",
+      "pages": [
+        {
+          "path": "checkout/index",
+          "style": {
+            "navigationBarTitleText": "结算下单"
+          }
+        },
+        {
+          "path": "orders/index",
+          "style": {
+            "navigationBarTitleText": "订单中心"
+          }
+        },
+        {
+          "path": "order-detail/index",
+          "style": {
+            "navigationBarTitleText": "订单详情"
+          }
+        },
+        {
+          "path": "address/index",
+          "style": {
+            "navigationBarTitleText": "地址管理"
+          }
+        },
+        {
+          "path": "login/index",
+          "style": {
+            "navigationBarTitleText": "会员登录"
+          }
+        },
+        {
+          "path": "legal/index",
+          "style": {
+            "navigationBarTitleText": "协议与隐私"
+          }
+        }
+      ]
     }
   ],
   "globalStyle": {

@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { authApi } from '@/api/auth'
 import type { AuthUser } from '@/types/shop'
 
 const STORAGE_KEY = 'hengtai_access_token'
@@ -19,11 +20,18 @@ export const useUserStore = defineStore('user', () => {
     user.value = profile
   }
 
-  function logout() {
+  function clearSession() {
     token.value = ''
     user.value = null
     localStorage.removeItem(STORAGE_KEY)
   }
 
-  return { token, user, isLoggedIn, setSession, setUser, logout }
+  async function logout() {
+    if (token.value) {
+      await authApi.logout().catch(() => {})
+    }
+    clearSession()
+  }
+
+  return { token, user, isLoggedIn, setSession, setUser, clearSession, logout }
 })

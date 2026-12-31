@@ -18,8 +18,8 @@ class ProfileOut(BaseModel):
 
 
 class ProfileUpdate(BaseModel):
-    phone: str | None = None
-    real_name: str | None = None
+    phone: str | None = Field(default=None, max_length=20)
+    real_name: str | None = Field(default=None, max_length=64)
 
 
 class AddressCreate(BaseModel):

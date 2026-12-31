@@ -1,12 +1,14 @@
+import logging
 from decimal import Decimal
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import PaymentVerifyError
 from app.domain.order_state import OrderStatus
 from app.domain.payment import PaymentStatus
-from app.models import Order, Payment
+from app.models import Order, Payment, PaymentReconciliation
 from app.schemas.payment import PaymentNotifyPayload
 from app.services import payment as payment_service
 
@@ -53,7 +55,11 @@ def create_pending_order(db: Session, payment_amount: Decimal = Decimal("10.00")
 
 
 def bypass_signature(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(payment_service, "_verify_signature", lambda channel, payload: None)
+    monkeypatch.setattr(
+        payment_service,
+        "_verify_signature",
+        lambda channel, raw_body, headers: None,
+    )
 
 
 def test_unimplemented_channel_verification_fails_closed() -> None:
@@ -98,3 +104,69 @@ def test_duplicate_success_must_reuse_trade_no(db: Session, monkeypatch: pytest.
     assert payment_service.handle_notify(db, "wechat", make_payload()) is True
     with pytest.raises(PaymentVerifyError, match="流水号"):
         payment_service.handle_notify(db, "wechat", make_payload(trade_no="trade-2"))
+
+
+def test_cross_channel_double_success_is_rejected(
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    order = create_pending_order(db)
+    order.status = OrderStatus.PAID
+    payment = db.get(Payment, 1)
+    assert payment is not None
+    payment.status = PaymentStatus.SUCCESS
+    payment.trade_no = "wx-trade-1"
+    db.commit()
+    bypass_signature(monkeypatch)
+
+    with pytest.raises(PaymentVerifyError, match="其他渠道"):
+        payment_service.handle_notify(
+            db,
+            "alipay",
+            make_payload(channel="alipay", trade_no="ali-trade-1"),
+        )
+    payments = db.scalars(select(Payment).where(Payment.order_id == order.id)).all()
+    assert len(payments) == 1
+    assert payments[0].channel == "wechat"
+
+
+def test_paid_after_cancel_records_reconciliation_idempotently(
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    order = create_pending_order(db)
+    order.status = OrderStatus.CANCELLED
+    payment = db.get(Payment, 1)
+    assert payment is not None
+    payment.status = PaymentStatus.CLOSED
+    db.commit()
+    bypass_signature(monkeypatch)
+
+    raw = b'{"order_no":"SO-TEST-1","channel":"wechat","trade_no":"wx-late-1","amount":"10.00"}'
+    with caplog.at_level(logging.ERROR, logger="app.audit"):
+        first = payment_service.handle_notify(
+            db,
+            "wechat",
+            make_payload(trade_no="wx-late-1"),
+            raw_body=raw,
+            headers={"Wechatpay-Signature": "stub"},
+        )
+        second = payment_service.handle_notify(
+            db,
+            "wechat",
+            make_payload(trade_no="wx-late-1"),
+            raw_body=raw,
+        )
+
+    assert first is True
+    assert second is True
+    db.refresh(order)
+    assert order.status == OrderStatus.CANCELLED
+    reconciliations = db.scalars(select(PaymentReconciliation)).all()
+    assert len(reconciliations) == 1
+    assert reconciliations[0].order_id == order.id
+    assert reconciliations[0].trade_no == "wx-late-1"
+    assert reconciliations[0].order_status_at_notify == OrderStatus.CANCELLED
+    assert reconciliations[0].raw_payload == raw.decode("utf-8")
+    assert any(rec.message == "payment.reconciliation_required" for rec in caplog.records)

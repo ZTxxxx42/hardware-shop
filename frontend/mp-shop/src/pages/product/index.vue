@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onLoad, onReachBottom } from '@dcloudio/uni-app'
 import { catalogApi } from '@/api/catalog'
 import { getErrorMessage } from '@/api/http'
@@ -12,18 +12,20 @@ const pageSize = 10
 const categories = ref<Category[]>([])
 const products = ref<Product[]>([])
 const activeCategoryId = ref<number | null>(null)
-const activeCategory = ref<Category | null>(null)
+const activeCategory = computed(() => categories.value.find((item) => item.id === activeCategoryId.value) ?? null)
 const page = ref(1)
 const total = ref(0)
 const loading = ref(true)
+const loadingMore = ref(false)
 const error = ref('')
+const loadMoreError = ref('')
 const finished = ref(false)
 let requestId = 0
 
-function categoryQuery(): { category_id?: number; page: number; page_size: number } {
+function categoryQuery(targetPage: number): { category_id?: number; page: number; page_size: number } {
   return {
     category_id: activeCategoryId.value ?? undefined,
-    page: page.value,
+    page: targetPage,
     page_size: pageSize,
   }
 }
@@ -37,20 +39,17 @@ async function loadCategories() {
   }
 }
 
-function refreshActiveCategory() {
-  activeCategory.value = categories.value.find((item) => item.id === activeCategoryId.value) ?? null
-}
-
 async function resetAndLoad() {
   const id = ++requestId
   page.value = 1
   products.value = []
   finished.value = false
   loading.value = true
+  loadingMore.value = false
   error.value = ''
-  refreshActiveCategory()
+  loadMoreError.value = ''
   try {
-    const data = await catalogApi.products(categoryQuery())
+    const data = await catalogApi.products(categoryQuery(1))
     if (id !== requestId) return
     products.value = data.items
     total.value = data.total
@@ -66,21 +65,23 @@ async function resetAndLoad() {
 }
 
 async function loadMore() {
-  if (loading.value || finished.value || error.value) return
+  if (loading.value || loadingMore.value || finished.value || error.value) return
   const id = requestId
-  page.value += 1
-  loading.value = true
+  const nextPage = page.value + 1
+  loadingMore.value = true
+  loadMoreError.value = ''
   try {
-    const data = await catalogApi.products(categoryQuery())
+    const data = await catalogApi.products(categoryQuery(nextPage))
     if (id !== requestId) return
+    page.value = nextPage
     products.value = [...products.value, ...data.items]
     total.value = data.total
-    finished.value = products.value.length >= data.total
+    finished.value = products.value.length >= data.total || data.items.length === 0
   } catch (requestError) {
     if (id !== requestId) return
-    error.value = getErrorMessage(requestError, '加载更多失败')
+    loadMoreError.value = getErrorMessage(requestError, '加载更多失败，点击重试')
   } finally {
-    if (id === requestId) loading.value = false
+    if (id === requestId) loadingMore.value = false
   }
 }
 
@@ -143,7 +144,9 @@ onReachBottom(() => {
     </view>
 
     <view v-if="!loading && !error && products.length > 0" class="load-more">
-      {{ finished ? '已加载全部商品' : '上拉加载更多' }}
+      <text v-if="loadingMore">正在加载更多...</text>
+      <text v-else-if="loadMoreError" class="load-more__retry" @tap="loadMore">{{ loadMoreError }}</text>
+      <text v-else>{{ finished ? '已加载全部商品' : '上拉加载更多' }}</text>
     </view>
   </view>
 </template>
@@ -207,5 +210,9 @@ onReachBottom(() => {
   color: #a0abb7;
   font-size: 22rpx;
   text-align: center;
+}
+
+.load-more__retry {
+  color: var(--brand);
 }
 </style>

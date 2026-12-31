@@ -32,8 +32,8 @@ async function loadProfile() {
   }
 }
 
-function logout() {
-  userStore.logout()
+async function logout() {
+  await userStore.logout()
   cartStore.clear()
   ElMessage.success('已退出登录')
   void router.push('/')

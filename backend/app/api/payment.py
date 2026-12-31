@@ -1,7 +1,8 @@
-"""支付回调路由。仅验签,不鉴权(架构设计.md 6.2)。"""
+"""支付回调路由。仅验签,不鉴权(架构设计.md 6.2),保留原始报文与请求头供渠道验签。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+import anyio
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db
@@ -12,11 +13,22 @@ router = APIRouter(prefix="/payment", tags=["支付回调"])
 
 
 @router.post("/notify/{channel}")
-def payment_notify(
+async def payment_notify(
     channel: str,
     payload: PaymentNotifyPayload,
+    request: Request,
     db: Session = Depends(get_db),
 ) -> dict[str, str]:
-    # 网关要求的成功应答体,具体格式联调时按渠道调整
-    payment_service.handle_notify(db, channel, payload)
+    raw_body = await request.body()
+    headers = dict(request.headers)
+    # 在工作线程执行同步数据库事务，避免阻塞事件循环
+    await anyio.to_thread.run_sync(
+        lambda: payment_service.handle_notify(
+            db,
+            channel,
+            payload,
+            raw_body=raw_body,
+            headers=headers,
+        )
+    )
     return {"code": "SUCCESS", "message": "ok"}

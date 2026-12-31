@@ -8,7 +8,7 @@ import { adminApi } from '@/api/admin'
 import { getApiErrorMessage, showRequestError } from '@/api/error'
 import { mapCustomer } from '@/api/mappers'
 import type { Customer, CustomerLevel } from '@/types/business'
-import { levelMeta } from '@/utils/format'
+import { getLevelMeta, levelMeta } from '@/utils/format'
 
 const rows = ref<Customer[]>([])
 const loading = ref(false)
@@ -46,7 +46,7 @@ async function saveLevel(row: Customer) {
   try {
     const { data } = await adminApi.updateCustomerLevel(row.id, row.level)
     Object.assign(row, mapCustomer(data))
-    ElMessage.success(`已将「${row.username}」等级设为${levelMeta[data.level_code as CustomerLevel].label}`)
+    ElMessage.success(`已将「${row.username}」等级设为${getLevelMeta(data.level_code).label}`)
   } catch (error) {
     showRequestError(error, '等级保存失败')
   } finally {

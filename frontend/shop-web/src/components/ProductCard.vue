@@ -19,7 +19,7 @@ const cartStore = useCartStore()
 const adding = ref(false)
 
 async function addToCart(product: Product) {
-  if (product.status !== 'ON_SALE' || adding.value) return
+  if (product.status !== 'ON_SALE' || product.stock <= 0 || adding.value) return
   if (!userStore.isLoggedIn) {
     await router.push({ name: 'login', query: { redirect: route.fullPath } })
     return
@@ -54,7 +54,7 @@ async function addToCart(product: Product) {
         <button
           class="cart-button"
           type="button"
-          :disabled="product.status !== 'ON_SALE' || adding"
+          :disabled="product.status !== 'ON_SALE' || product.stock <= 0 || adding"
           :aria-label="`将${product.name}加入购物车`"
           @click="addToCart(product)"
         >

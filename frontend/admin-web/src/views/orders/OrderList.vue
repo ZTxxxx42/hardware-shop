@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { Search } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
@@ -9,24 +9,28 @@ import { adminApi } from '@/api/admin'
 import { getApiErrorMessage, showRequestError } from '@/api/error'
 import { mapOrder, mapOrderDetail } from '@/api/mappers'
 import type { Order, OrderStatus } from '@/types/business'
-import { formatMoney, levelMeta, orderStatusMeta } from '@/utils/format'
+import { formatMoney, getLevelMeta, getOrderStatusMeta, orderStatusMeta } from '@/utils/format'
+import { toCents } from '@/utils/money'
 
 const route = useRoute()
 const rows = ref<Order[]>([])
 const loading = ref(false)
 const loadError = ref('')
+const currentPage = ref(1)
+const pageSize = ref(10)
 const filters = reactive({ keyword: typeof route.query.keyword === 'string' ? route.query.keyword : '', status: '' as OrderStatus | '' })
 const statusOptions: OrderStatus[] = ['PENDING_PAYMENT', 'PAID', 'SHIPPED', 'COMPLETED', 'CANCELLED']
 const filteredRows = computed(() => rows.value.filter((item) => {
   const keyword = filters.keyword.trim().toLowerCase()
   return (!keyword || `${item.orderNo}${item.customerName ?? ''}${item.receiver ?? ''}`.toLowerCase().includes(keyword)) && (!filters.status || item.status === filters.status)
 }))
+const pagedRows = computed(() => filteredRows.value.slice((currentPage.value - 1) * pageSize.value, currentPage.value * pageSize.value))
 const drawerVisible = ref(false)
 const selectedOrder = ref<Order | null>(null)
 const detailLoaded = ref(false)
 const activeStep = computed(() => {
   if (!selectedOrder.value) return 0
-  return { PENDING_PAYMENT: 0, PAID: 1, SHIPPED: 2, COMPLETED: 3, CANCELLED: 0 }[selectedOrder.value.status]
+  return ({ PENDING_PAYMENT: 0, PAID: 1, SHIPPED: 2, COMPLETED: 3, CANCELLED: 0 } as Record<string, number>)[selectedOrder.value.status] ?? 0
 })
 const shipVisible = ref(false)
 const shipping = ref(false)
@@ -36,7 +40,7 @@ async function loadData() {
   loading.value = true
   loadError.value = ''
   try {
-    const { data } = await adminApi.getOrders()
+    const { data } = await adminApi.getOrders({ limit: 500 })
     rows.value = data.map(mapOrder)
   } catch (error) {
     loadError.value = getApiErrorMessage(error) || '订单数据加载失败'
@@ -45,6 +49,7 @@ async function loadData() {
     loading.value = false
   }
 }
+
 function orderQuantity(order: Order) { return order.items.reduce((sum, item) => sum + item.quantity, 0) }
 function resetFilters() { Object.assign(filters, { keyword: '', status: '' }) }
 function openDetail(row: Order) {
@@ -58,7 +63,7 @@ function openShipment(row: Order) {
   shipVisible.value = true
 }
 async function confirmShipment() {
-  if (!selectedOrder.value) return
+  if (!selectedOrder.value || shipping.value) return
   const carrier = shipForm.carrier.trim()
   const trackingNo = shipForm.trackingNo.trim()
   if (!carrier || !trackingNo) {
@@ -85,6 +90,8 @@ async function confirmShipment() {
     shipping.value = false
   }
 }
+
+watch(() => [filters.keyword, filters.status], () => { currentPage.value = 1 })
 onMounted(loadData)
 </script>
 
@@ -98,21 +105,31 @@ onMounted(loadData)
         <el-select v-model="filters.status" clearable placeholder="全部订单状态"><el-option v-for="status in statusOptions" :key="status" :label="orderStatusMeta[status].label" :value="status" /></el-select>
         <el-button @click="resetFilters">重置</el-button>
       </div></div>
-      <el-table :data="filteredRows" row-key="id">
+      <el-table :data="pagedRows" row-key="id">
         <el-table-column label="订单号" min-width="180"><template #default="{ row }"><el-button link class="order-number mono" @click="openDetail(row)">{{ row.orderNo }}</el-button></template></el-table-column>
-        <el-table-column label="客户" min-width="160"><template #default="{ row }"><div class="table-product-name">{{ row.customerName ?? '后端未返回' }}</div><el-tag v-if="row.level" class="level-tag" :type="levelMeta[row.level as keyof typeof levelMeta].type" effect="plain">{{ levelMeta[row.level as keyof typeof levelMeta].label }}</el-tag></template></el-table-column>
+        <el-table-column label="客户" min-width="160"><template #default="{ row }"><div class="table-product-name">{{ row.customerName ?? '后端未返回' }}</div><el-tag v-if="row.level" class="level-tag" :type="getLevelMeta(row.level).type" effect="plain">{{ getLevelMeta(row.level).label }}</el-tag></template></el-table-column>
         <el-table-column label="商品" min-width="220"><template #default="{ row }"><div>{{ row.items[0]?.productName ?? '详情端点未提供' }}</div><div v-if="row.items.length" class="table-subtext">共 {{ row.items.length }} 种 / {{ orderQuantity(row) }} 件</div></template></el-table-column>
-        <el-table-column label="订单金额" width="130" align="right"><template #default="{ row }"><span class="money">{{ formatMoney(row.totalAmount) }}</span><div v-if="row.freightAmount" class="table-subtext">含运费 {{ formatMoney(row.freightAmount) }}</div></template></el-table-column>
-        <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="orderStatusMeta[row.status as OrderStatus].type">{{ orderStatusMeta[row.status as OrderStatus].label }}</el-tag></template></el-table-column>
+        <el-table-column label="订单金额" width="130" align="right"><template #default="{ row }"><span class="money">{{ formatMoney(row.totalAmount) }}</span><div v-if="toCents(row.freightAmount) > 0" class="table-subtext">含运费 {{ formatMoney(row.freightAmount) }}</div></template></el-table-column>
+        <el-table-column label="状态" width="100"><template #default="{ row }"><el-tag :type="getOrderStatusMeta(row.status).type">{{ getOrderStatusMeta(row.status).label }}</el-tag></template></el-table-column>
         <el-table-column prop="createdAt" label="下单时间" width="160" />
         <el-table-column label="操作" width="140" fixed="right"><template #default="{ row }"><div class="inline-actions"><el-button link type="primary" @click="openDetail(row)">详情</el-button><el-button v-if="row.status === 'PAID'" link type="success" @click="openShipment(row)">发货</el-button></div></template></el-table-column>
         <template #empty><el-empty :description="loadError ? '订单数据加载失败' : '没有符合条件的订单'" /></template>
       </el-table>
-      <div class="table-footer"><span>共 {{ filteredRows.length }} 笔订单 · 数据来自后端</span><el-pagination background layout="prev, pager, next" :total="filteredRows.length" :page-size="10" /></div>
+      <div class="table-footer">
+        <span>共 {{ filteredRows.length }} 笔订单 · 数据来自后端</span>
+        <el-pagination
+          v-model:current-page="currentPage"
+          v-model:page-size="pageSize"
+          :page-sizes="[10, 20, 50]"
+          background
+          layout="sizes, prev, pager, next"
+          :total="filteredRows.length"
+        />
+      </div>
     </section>
     <el-drawer v-model="drawerVisible" title="订单详情" size="680px">
       <template v-if="selectedOrder">
-        <div class="order-detail-head"><div><span>订单号</span><strong class="mono">{{ selectedOrder.orderNo }}</strong></div><el-tag :type="orderStatusMeta[selectedOrder.status].type">{{ orderStatusMeta[selectedOrder.status].label }}</el-tag></div>
+        <div class="order-detail-head"><div><span>订单号</span><strong class="mono">{{ selectedOrder.orderNo }}</strong></div><el-tag :type="getOrderStatusMeta(selectedOrder.status).type">{{ getOrderStatusMeta(selectedOrder.status).label }}</el-tag></div>
         <el-alert v-if="!detailLoaded" title="后端缺失 GET /api/admin/orders/{id}，当前仅展示订单列表返回的字段；发货成功后会展示接口返回的详情。" type="info" :closable="false" show-icon class="detail-tip" />
         <el-alert v-if="selectedOrder.status === 'CANCELLED'" title="订单已取消，不再进入后续支付与发货流程。" type="info" :closable="false" show-icon />
         <el-steps v-else :active="activeStep" align-center finish-status="success" class="order-steps">
@@ -121,7 +138,7 @@ onMounted(loadData)
         <h3 class="detail-section-title">订单信息</h3>
         <el-descriptions :column="2" border size="small">
           <el-descriptions-item label="下单客户">{{ selectedOrder.customerName ?? '后端未返回' }}</el-descriptions-item>
-          <el-descriptions-item label="客户等级"><el-tag v-if="selectedOrder.level" :type="levelMeta[selectedOrder.level].type" effect="plain">{{ levelMeta[selectedOrder.level].label }}</el-tag><span v-else>后端未返回</span></el-descriptions-item>
+          <el-descriptions-item label="客户等级"><el-tag v-if="selectedOrder.level" :type="getLevelMeta(selectedOrder.level).type" effect="plain">{{ getLevelMeta(selectedOrder.level).label }}</el-tag><span v-else>后端未返回</span></el-descriptions-item>
           <el-descriptions-item label="下单时间">{{ selectedOrder.createdAt }}</el-descriptions-item>
           <el-descriptions-item label="支付时间">{{ selectedOrder.paidAt ?? '—' }}</el-descriptions-item>
           <el-descriptions-item label="收货人">{{ selectedOrder.receiver ? `${selectedOrder.receiver} · ${selectedOrder.phone ?? ''}` : '后端未返回' }}</el-descriptions-item>

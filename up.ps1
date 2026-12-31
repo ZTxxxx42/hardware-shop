@@ -2,8 +2,10 @@
 # 用法：
 #   .\up.ps1
 #   若执行策略拦截：powershell -ExecutionPolicy Bypass -File .\up.ps1
-# 说明：执行 docker compose up -d --build，短暂等待 nginx 就绪后，
-#       在终端打印与 nginx 容器启动横幅一致的访问地址与测试账号。
+# 说明：
+#   1) 若缺少 .env，自动复制 .env.example 并生成 48 位随机 SECRET_KEY
+#   2) 校验 DEBUG=false 时 SECRET_KEY 非默认且长度 >= 32，避免后端启动循环崩溃
+#   3) 执行 docker compose up -d --build 并等待 nginx 就绪，超时则返回非零退出码
 
 $ErrorActionPreference = 'Stop'
 
@@ -16,20 +18,36 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
-# 从 .env 读取 HTTP_PORT（兼容注释、空行、CRLF、引号与行尾注释），缺省 80
-function Get-HttpPort {
-    $port = 80
+function New-RandomSecretKey {
+    $bytes = New-Object byte[] 24
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($bytes)
+    } finally {
+        $rng.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+}
+
+# 安全读取 .env 中指定键（同名键后者覆盖前者，兼容注释、空行、CRLF、引号与行尾注释）
+function Get-DotEnvValue {
+    param(
+        [Parameter(Mandatory = $true)][string]$Key,
+        [string]$DefaultValue = ''
+    )
+    $result = $DefaultValue
     $envFile = Join-Path $ScriptDir '.env'
     if (-not (Test-Path -LiteralPath $envFile)) {
-        return $port
+        return $result
     }
     $lines = @(Get-Content -LiteralPath $envFile -Encoding UTF8 -ErrorAction Stop)
+    $pattern = "^(?:export\s+)?$([regex]::Escape($Key))\s*=(.*)$"
     foreach ($raw in $lines) {
         $line = "$raw".TrimStart([char]0xFEFF).Trim()
         if ($line -eq '' -or $line.StartsWith('#')) {
             continue
         }
-        if ($line -notmatch '^(?:export\s+)?HTTP_PORT\s*=(.*)$') {
+        if ($line -notmatch $pattern) {
             continue
         }
         $value = $Matches[1]
@@ -38,21 +56,52 @@ function Get-HttpPort {
             $value = $value.Substring(0, $commentIdx)
         }
         $value = $value.Trim().Trim('"').Trim("'")
-        if ($value -eq '') {
-            continue
-        }
-        $parsed = 0
-        if ([int]::TryParse($value, [ref]$parsed) -and $parsed -ge 1 -and $parsed -le 65535) {
-            $port = $parsed
-        } else {
-            Write-Host "[up] 警告：.env 中 HTTP_PORT=""$value"" 无效，已回退为 80。" -ForegroundColor Yellow
-            $port = 80
-        }
+        $result = $value
     }
-    return $port
+    return $result
 }
 
-$HttpPort = Get-HttpPort
+$EnvFile = Join-Path $ScriptDir '.env'
+$EnvExampleFile = Join-Path $ScriptDir '.env.example'
+
+if (-not (Test-Path -LiteralPath $EnvFile)) {
+    if (-not (Test-Path -LiteralPath $EnvExampleFile)) {
+        Write-Host '[up] 错误：未找到 .env 与 .env.example。' -ForegroundColor Red
+        exit 1
+    }
+    $newSecret = New-RandomSecretKey
+    $content = Get-Content -LiteralPath $EnvExampleFile -Raw -Encoding UTF8
+    if ($content -match '(?m)^[ \t]*SECRET_KEY[ \t]*=.*$') {
+        $content = [regex]::Replace($content, '(?m)^[ \t]*SECRET_KEY[ \t]*=.*$', "SECRET_KEY=$newSecret")
+    } else {
+        $content = $content.TrimEnd() + "`nSECRET_KEY=$newSecret`n"
+    }
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($EnvFile, $content, $utf8NoBom)
+    Write-Host '[up] 未检测到 .env，已从 .env.example 自动创建并生成随机 SECRET_KEY。' -ForegroundColor Green
+}
+
+$DebugVal = (Get-DotEnvValue -Key 'DEBUG' -DefaultValue 'false').ToLowerInvariant()
+$SecretVal = Get-DotEnvValue -Key 'SECRET_KEY' -DefaultValue ''
+if ($DebugVal -ne 'true') {
+    if ($SecretVal -eq '' -or $SecretVal -eq 'please-change-me' -or $SecretVal -eq 'change-me' -or $SecretVal.Length -lt 32) {
+        Write-Host '[up] 错误：DEBUG=false 时 .env 中的 SECRET_KEY 不能使用默认占位值且长度须 >= 32 位。' -ForegroundColor Red
+        Write-Host '[up] 请修改 .env 中的 SECRET_KEY（例如使用 python -c "import secrets; print(secrets.token_hex(24))" 生成）后重试。' -ForegroundColor Yellow
+        exit 1
+    }
+}
+
+$RawPort = Get-DotEnvValue -Key 'HTTP_PORT' -DefaultValue '80'
+$ParsedPort = 0
+if ([int]::TryParse($RawPort, [ref]$ParsedPort) -and $ParsedPort -ge 1 -and $ParsedPort -le 65535) {
+    $HttpPort = $ParsedPort
+} else {
+    Write-Host "[up] 警告：.env 中 HTTP_PORT=""$RawPort"" 无效，已回退为 80。" -ForegroundColor Yellow
+    $HttpPort = 80
+}
+
+$ShowDemo = (Get-DotEnvValue -Key 'SHOW_DEMO_CREDENTIALS' -DefaultValue 'false').ToLowerInvariant()
+
 if ($HttpPort -eq 80) {
     $BaseUrl = 'http://localhost'
 } else {
@@ -69,7 +118,7 @@ if ($LASTEXITCODE -ne 0) {
 function Test-HttpReady {
     try {
         # Windows PowerShell 5.1 需要 -UseBasicParsing；PowerShell 7 中该参数兼容保留
-        $resp = Invoke-WebRequest -Uri "$BaseUrl/" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+        $resp = Invoke-WebRequest -Uri "$BaseUrl/nginx-health" -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
         return ($resp.StatusCode -eq 200)
     } catch {
         return $false
@@ -89,8 +138,19 @@ for ($i = 0; $i -lt 30; $i++) {
 Write-Host ''
 
 if (-not $ready) {
-    Write-Host "[up] 警告：等待 60 秒后仍无法访问 $BaseUrl/，容器可能仍在启动或构建未完成。" -ForegroundColor Yellow
+    Write-Host "[up] 错误：等待 60 秒后仍无法访问 $BaseUrl/nginx-health，服务未就绪。" -ForegroundColor Red
     Write-Host '[up] 排查命令：docker compose ps；docker compose logs --tail=100 nginx api' -ForegroundColor Yellow
+    exit 1
+}
+
+$demoBlock = ''
+if ($ShowDemo -eq 'true') {
+    $demoBlock = @"
+
+  测试账号（仅演示/开发环境）
+    管理员        admin  / admin123
+    批发会员      member / member123
+"@
 }
 
 $banner = @"
@@ -101,15 +161,10 @@ $banner = @"
   买家端（Web）   $BaseUrl/
   管理端（后台）  $BaseUrl/admin/
   REST API        $BaseUrl/api/
-  上传图片        $BaseUrl/uploads/
+  上传图片        $BaseUrl/uploads/$demoBlock
 
-  测试账号
-    管理员        admin  / admin123
-    批发会员      member / member123
-
-  提示：首次启动若没有商品或测试账号数据，请执行：
-    docker compose exec api python -m scripts.seed
-  （或在 .env 中设置 SEED_DATA=true 后重新启动）
+  提示：首次启动若需要初始化演示数据，请在开发/测试环境执行：
+    docker compose exec -e ALLOW_DEMO_SEED=true api python -m scripts.seed
 
   常用命令
     查看日志      docker compose logs -f nginx api

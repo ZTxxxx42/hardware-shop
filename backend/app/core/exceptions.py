@@ -32,6 +32,11 @@ class NotFoundError(AppError):
     code = "NOT_FOUND"
 
 
+class ConflictError(AppError):
+    status_code = 409
+    code = "CONFLICT"
+
+
 class BusinessError(AppError):
     status_code = 400
     code = "BUSINESS_ERROR"

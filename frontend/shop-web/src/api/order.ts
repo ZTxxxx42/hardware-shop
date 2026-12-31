@@ -16,8 +16,10 @@ export const orderApi = {
     const { data } = await http.get<OrderDetail>(`/api/orders/${id}`)
     return data
   },
-  async create(payload: OrderCreatePayload): Promise<OrderDetail> {
-    const { data } = await http.post<OrderDetail>('/api/orders', payload)
+  async create(payload: OrderCreatePayload, idempotencyKey?: string): Promise<OrderDetail> {
+    const { data } = await http.post<OrderDetail>('/api/orders', payload, {
+      headers: idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined,
+    })
     return data
   },
   async cancel(id: number): Promise<OrderDetail> {

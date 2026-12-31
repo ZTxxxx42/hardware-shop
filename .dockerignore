@@ -1,11 +1,12 @@
 # 版本控制与 IDE
 .git
 .gitignore
+.github/
 .idea/
 .vscode/
 *.iml
 
-# 依赖与构建产物
+# 依赖、测试缓存与构建产物
 **/node_modules/
 **/dist/
 **/build/
@@ -13,13 +14,24 @@
 **/*.pyc
 **/.venv/
 **/venv/
+**/.pytest_cache/
+**/.mypy_cache/
 
-# 环境与密钥(绝不进镜像)
+# 环境与密钥（绝不进镜像）
 .env
 **/.env
 **/.env.*
 !**/.env.example
+deploy/certs/
+deploy/backups/
 
-# 文档与截图(镜像构建无需)
+# Nginx 根上下文构建无需后端、小程序、文档与截图
+backend/
+frontend/mp-shop/
 docs/
 shots/
+up.ps1
+up.sh
+README.md
+CLAUDE.md
+LICENSE

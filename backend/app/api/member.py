@@ -1,4 +1,4 @@
-"""会员路由:资料与地址。"""
+"""会员路由:资料与地址。地址更新同时暴露 PATCH 与 PUT 以兼容微信小程序 wx.request。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends
@@ -71,6 +71,7 @@ def create_address(
 
 
 @router.patch("/addresses/{address_id}", response_model=AddressOut)
+@router.put("/addresses/{address_id}", response_model=AddressOut)
 def update_address(
     address_id: int,
     payload: AddressUpdate,

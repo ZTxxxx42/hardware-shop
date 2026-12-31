@@ -1,5 +1,18 @@
 """Pydantic v2 请求/响应模型。"""
-from app.schemas.auth import LoginRequest, RegisterRequest, TokenResponse, UserBrief
+from app.schemas.admin import (
+    AdminBatchPriceItem,
+    AdminBatchPriceRequest,
+    AdminBatchPriceResponse,
+    AdminPriceRowOut,
+)
+from app.schemas.auth import (
+    LoginRequest,
+    LogoutResponse,
+    RegisterRequest,
+    TokenResponse,
+    UserBrief,
+)
+from app.schemas.cart import CartItemAdd, CartItemOut, CartItemUpdate, CartSummary
 from app.schemas.catalog import (
     CategoryOut,
     ProductBrief,
@@ -8,7 +21,6 @@ from app.schemas.catalog import (
     ProductPriceItem,
     ProductSpecOut,
 )
-from app.schemas.cart import CartItemAdd, CartItemOut, CartItemUpdate, CartSummary
 from app.schemas.member import (
     AddressCreate,
     AddressOut,
@@ -21,7 +33,12 @@ from app.schemas.order import OrderCreate, OrderDetail, OrderItemOut
 from app.schemas.payment import PaymentNotifyPayload, PaymentOut
 
 __all__ = [
+    "AdminBatchPriceItem",
+    "AdminBatchPriceRequest",
+    "AdminBatchPriceResponse",
+    "AdminPriceRowOut",
     "LoginRequest",
+    "LogoutResponse",
     "RegisterRequest",
     "TokenResponse",
     "UserBrief",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { Location, Plus } from '@element-plus/icons-vue'
@@ -24,6 +24,19 @@ const selectedAddressId = ref<number | null>(null)
 const remark = ref('')
 const submitting = ref(false)
 
+function createIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+const idempotencyKey = ref(createIdempotencyKey())
+const cartSignature = computed(() => cartStore.items.map((item) => `${item.id}:${item.quantity}`).join(','))
+watch(cartSignature, () => {
+  idempotencyKey.value = createIdempotencyKey()
+})
+
 const selectedAddress = computed(() => addresses.value.find((item) => item.id === selectedAddressId.value) ?? null)
 
 async function loadCart() {
@@ -43,7 +56,10 @@ async function loadAddresses() {
   addressesError.value = ''
   try {
     addresses.value = await memberApi.addresses()
-    if (!selectedAddressId.value && addresses.value.length > 0) selectedAddressId.value = addresses.value[0].id
+    const exists = addresses.value.some((item) => item.id === selectedAddressId.value)
+    if (!exists) {
+      selectedAddressId.value = addresses.value.length > 0 ? addresses.value[0].id : null
+    }
   } catch (requestError) {
     addressesError.value = getErrorMessage(requestError, '收货地址加载失败，请稍后重试')
   } finally {
@@ -60,19 +76,22 @@ function goCart() {
 }
 
 async function submitOrder() {
+  if (submitting.value) return
   if (!selectedAddressId.value) {
     ElMessage.warning('请先选择收货地址')
     return
   }
   submitting.value = true
   try {
-    await orderApi.create({ address_id: selectedAddressId.value, remark: remark.value.trim() || undefined })
+    await orderApi.create(
+      { address_id: selectedAddressId.value, remark: remark.value.trim() || undefined },
+      idempotencyKey.value,
+    )
     cartStore.clear()
     ElMessage.success('订单已创建，等待支付')
     await router.push({ name: 'orders' })
   } catch (requestError) {
     ElMessage.error(getErrorMessage(requestError, '下单失败，请稍后重试'))
-  } finally {
     submitting.value = false
   }
 }

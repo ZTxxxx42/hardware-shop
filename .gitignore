@@ -15,9 +15,19 @@ __pycache__/
 *.pyc
 .venv/
 .pytest_cache/
+
+# 环境变量与密钥（仅保留模板与非私密环境默认值）
 .env
+.env.*
+!.env.example
+!.env.development
+!.env.production
+
+# 运行时数据与备份
 backend/uploads/
 deploy/backups/
+deploy/backups/*.sql.gz
+deploy/certs/
 
 # 前端自动生成的类型声明
 frontend/*/components.d.ts

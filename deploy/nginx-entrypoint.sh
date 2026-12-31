@@ -1,10 +1,12 @@
 #!/bin/sh
 # 恒泰五金 · Nginx 启动横幅
 # 由 deploy/nginx.Dockerfile 安装为容器 ENTRYPOINT：
-#   1) 打印各页面 / 端口 / 测试账号等访问信息（docker compose logs nginx 可见）
-#   2) 转交官方 /docker-entrypoint.sh，继续执行 /docker-entrypoint.d/ 下的
-#      配置初始化脚本，并以官方默认命令（nginx -g 'daemon off;'）启动
-# 环境变量：PUBLIC_HTTP_PORT —— 宿主机映射的 HTTP 端口（默认 80，80 时 URL 省略端口）
+#   1) 打印各页面 / 端口等访问信息（docker compose logs nginx 可见）
+#   2) 仅在 SHOW_DEMO_CREDENTIALS=true 时打印测试账号，避免生产日志泄露默认口令
+#   3) 转交官方 /docker-entrypoint.sh，继续执行 /docker-entrypoint.d/ 配置初始化
+# 环境变量：
+#   PUBLIC_HTTP_PORT      —— 宿主机映射的 HTTP 端口（默认 80，80 时 URL 省略端口）
+#   SHOW_DEMO_CREDENTIALS —— 是否在启动横幅展示默认测试账号（默认 false）
 set -eu
 
 PORT="${PUBLIC_HTTP_PORT:-80}"
@@ -27,14 +29,21 @@ cat <<EOF
   管理端（后台）  ${BASE_URL}/admin/
   REST API        ${BASE_URL}/api/
   上传图片        ${BASE_URL}/uploads/
+EOF
 
-  测试账号
+if [ "${SHOW_DEMO_CREDENTIALS:-false}" = "true" ]; then
+  cat <<EOF
+
+  测试账号（仅演示/开发环境）
     管理员        admin  / admin123
     批发会员      member / member123
+EOF
+fi
 
-  提示：首次启动若没有商品或测试账号数据，请执行：
-    docker compose exec api python -m scripts.seed
-  （或在 .env 中设置 SEED_DATA=true 后重新启动）
+cat <<EOF
+
+  提示：首次启动若需要初始化演示数据，请在开发/测试环境执行：
+    ALLOW_DEMO_SEED=true docker compose exec -e ALLOW_DEMO_SEED=true api python -m scripts.seed
 
   常用命令
     查看日志      docker compose logs -f nginx api

@@ -128,6 +128,32 @@
         }
       }
     },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "认证"
+        ],
+        "summary": "Logout",
+        "operationId": "logout_api_auth_logout_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/auth/me": {
       "get": {
         "tags": [
@@ -392,6 +418,61 @@
       }
     },
     "/api/cart/items/{item_id}": {
+      "put": {
+        "tags": [
+          "购物车"
+        ],
+        "summary": "Update Item",
+        "operationId": "update_item_api_cart_items__item_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartItemUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "购物车"
@@ -494,49 +575,45 @@
       }
     },
     "/api/orders": {
-      "get": {
-        "tags": [
-          "订单"
-        ],
-        "summary": "List Orders",
-        "operationId": "list_orders_api_orders_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/OrderBrief"
-                  },
-                  "type": "array",
-                  "title": "Response List Orders Api Orders Get"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
-      },
       "post": {
         "tags": [
           "订单"
         ],
         "summary": "Create Order",
         "operationId": "create_order_api_orders_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OrderCreate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -559,12 +636,70 @@
               }
             }
           }
-        },
+        }
+      },
+      "get": {
+        "tags": [
+          "订单"
+        ],
+        "summary": "List Orders",
+        "operationId": "list_orders_api_orders_get",
         "security": [
           {
             "HTTPBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OrderBrief"
+                  },
+                  "title": "Response List Orders Api Orders Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/orders/{order_id}": {
@@ -913,6 +1048,61 @@
       }
     },
     "/api/member/addresses/{address_id}": {
+      "put": {
+        "tags": [
+          "会员"
+        ],
+        "summary": "Update Address",
+        "operationId": "update_address_api_member_addresses__address_id__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "address_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Address Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "patch": {
         "tags": [
           "会员"
@@ -1389,7 +1579,7 @@
           "管理"
         ],
         "summary": "Upsert Product Prices",
-        "description": "按等级批量设置价格,展开写入 product_price 冗余落库(架构设计.md 3.2)。",
+        "description": "按等级批量设置单品价格,展开写入 product_price 冗余落库(架构设计.md 3.2)。",
         "operationId": "upsert_product_prices_api_admin_products__product_id__prices_put",
         "security": [
           {
@@ -1445,13 +1635,156 @@
         }
       }
     },
+    "/api/admin/prices": {
+      "get": {
+        "tags": [
+          "管理"
+        ],
+        "summary": "List Admin Prices",
+        "description": "分页返回商品及全部分级价，供后台调价页一次拉取（消除 N+1）。",
+        "operationId": "list_admin_prices_api_admin_prices_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Category Id"
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Keyword"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResult_AdminPriceRowOut_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/prices/batch": {
+      "put": {
+        "tags": [
+          "管理"
+        ],
+        "summary": "Batch Upsert Prices",
+        "description": "在单事务内批量更新多个商品的分级价格（1..200 项）。",
+        "operationId": "batch_upsert_prices_api_admin_prices_batch_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminBatchPriceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBatchPriceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/admin/customers": {
       "get": {
         "tags": [
           "管理"
         ],
         "summary": "List Customers",
-        "description": "列出所有前台会员;keyword 按账号/手机/姓名模糊过滤。",
+        "description": "列出前台会员;keyword 按账号/手机/姓名模糊过滤,支持 limit/offset 分页。",
         "operationId": "list_customers_api_admin_customers_get",
         "security": [
           {
@@ -1474,6 +1807,29 @@
                 }
               ],
               "title": "Keyword"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
             }
           }
         ],
@@ -1790,7 +2146,7 @@
           "管理"
         ],
         "summary": "Upload Product Image",
-        "description": "上传商品图片（校验 MIME 与魔数，支持 PNG/JPEG/WebP，默认上限 5MB）。",
+        "description": "上传商品图片（严格校验 MIME 与魔数一致、基础文件头与体积上限 5MB，磁盘写入下沉工作线程）。",
         "operationId": "upload_product_image_api_admin_uploads_image_post",
         "requestBody": {
           "content": {
@@ -1891,12 +2247,53 @@
         }
       }
     },
+    "/livez": {
+      "get": {
+        "tags": [
+          "健康检查"
+        ],
+        "summary": "Livez",
+        "description": "进程存活探针（不依赖外部数据库，避免 DB 抖动引起容器反复重启）。",
+        "operationId": "livez_livez_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "健康检查"
+        ],
+        "summary": "Readyz",
+        "description": "就绪探针（检查数据库连通性）。",
+        "operationId": "readyz_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
           "健康检查"
         ],
         "summary": "Healthz",
+        "description": "向后兼容的健康检查端点（等价于 /readyz）。",
         "operationId": "healthz_healthz_get",
         "responses": {
           "200": {
@@ -2037,6 +2434,113 @@
         ],
         "title": "AddressUpdate"
       },
+      "AdminBatchPriceItem": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Product Id"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/ProductPriceItem-Input"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Prices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "prices"
+        ],
+        "title": "AdminBatchPriceItem"
+      },
+      "AdminBatchPriceRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminBatchPriceItem"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AdminBatchPriceRequest"
+      },
+      "AdminBatchPriceResponse": {
+        "properties": {
+          "updated_count": {
+            "type": "integer",
+            "title": "Updated Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "updated_count"
+        ],
+        "title": "AdminBatchPriceResponse"
+      },
+      "AdminPriceRowOut": {
+        "properties": {
+          "product_id": {
+            "type": "integer",
+            "title": "Product Id"
+          },
+          "sku_code": {
+            "type": "string",
+            "title": "Sku Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "category_id": {
+            "type": "integer",
+            "title": "Category Id"
+          },
+          "retail_price": {
+            "type": "string",
+            "title": "Retail Price"
+          },
+          "stock": {
+            "type": "integer",
+            "title": "Stock"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "prices": {
+            "items": {
+              "$ref": "#/components/schemas/ProductPriceItem-Output"
+            },
+            "type": "array",
+            "title": "Prices"
+          }
+        },
+        "type": "object",
+        "required": [
+          "product_id",
+          "sku_code",
+          "name",
+          "category_id",
+          "retail_price",
+          "stock",
+          "status",
+          "prices"
+        ],
+        "title": "AdminPriceRowOut",
+        "description": "后台分级定价列表行（聚合商品基础信息与全部分级价）。"
+      },
       "Body_upload_product_image_api_admin_uploads_image_post": {
         "properties": {
           "file": {
@@ -2055,10 +2559,12 @@
         "properties": {
           "product_id": {
             "type": "integer",
+            "exclusiveMinimum": 0.0,
             "title": "Product Id"
           },
           "quantity": {
             "type": "integer",
+            "maximum": 9999.0,
             "minimum": 1.0,
             "title": "Quantity"
           }
@@ -2139,6 +2645,7 @@
         "properties": {
           "quantity": {
             "type": "integer",
+            "maximum": 9999.0,
             "minimum": 1.0,
             "title": "Quantity"
           }
@@ -2184,14 +2691,15 @@
         "properties": {
           "name": {
             "type": "string",
-            "maxLength": 100,
+            "maxLength": 128,
             "minLength": 1,
             "title": "Name"
           },
           "parent_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "null"
@@ -2201,6 +2709,8 @@
           },
           "sort": {
             "type": "integer",
+            "maximum": 100000.0,
+            "minimum": -100000.0,
             "title": "Sort",
             "default": 0
           }
@@ -2250,7 +2760,9 @@
           "name": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 128,
+                "minLength": 1
               },
               {
                 "type": "null"
@@ -2261,7 +2773,8 @@
           "parent_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "null"
@@ -2272,7 +2785,9 @@
           "sort": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": -100000.0
               },
               {
                 "type": "null"
@@ -2343,10 +2858,14 @@
         "properties": {
           "username": {
             "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Username"
           },
           "password": {
             "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
             "title": "Password"
           }
         },
@@ -2356,6 +2875,19 @@
           "password"
         ],
         "title": "LoginRequest"
+      },
+      "LogoutResponse": {
+        "properties": {
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "title": "LogoutResponse"
       },
       "OrderBrief": {
         "properties": {
@@ -2450,6 +2982,7 @@
         "properties": {
           "address_id": {
             "type": "integer",
+            "exclusiveMinimum": 0.0,
             "title": "Address Id"
           },
           "channel": {
@@ -2656,6 +3189,27 @@
         ],
         "title": "OrderShipRequest"
       },
+      "PageResult_AdminPriceRowOut_": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPriceRowOut"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "items"
+        ],
+        "title": "PageResult[AdminPriceRowOut]"
+      },
       "PageResult_ProductBrief_": {
         "properties": {
           "total": {
@@ -2689,20 +3243,27 @@
         "properties": {
           "order_no": {
             "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
             "title": "Order No"
           },
           "channel": {
             "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
             "title": "Channel"
           },
           "trade_no": {
             "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
             "title": "Trade No"
           },
           "amount": {
             "anyOf": [
               {
                 "type": "number",
+                "maximum": 99999999.99,
                 "minimum": 0.0
               },
               {
@@ -2713,6 +3274,8 @@
           },
           "status": {
             "type": "string",
+            "maxLength": 16,
+            "minLength": 1,
             "title": "Status",
             "default": "SUCCESS"
           },
@@ -2869,18 +3432,20 @@
         "properties": {
           "category_id": {
             "type": "integer",
+            "exclusiveMinimum": 0.0,
             "title": "Category Id"
           },
           "name": {
             "type": "string",
-            "maxLength": 200,
+            "maxLength": 255,
             "minLength": 1,
             "title": "Name"
           },
           "model": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 128
               },
               {
                 "type": "null"
@@ -2891,7 +3456,8 @@
           "description": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 5000
               },
               {
                 "type": "null"
@@ -2903,6 +3469,7 @@
             "anyOf": [
               {
                 "type": "number",
+                "maximum": 99999999.99,
                 "minimum": 0.0
               },
               {
@@ -2913,19 +3480,25 @@
           },
           "stock": {
             "type": "integer",
+            "maximum": 10000000.0,
             "minimum": 0.0,
             "title": "Stock",
             "default": 0
           },
           "status": {
             "type": "string",
+            "enum": [
+              "ON_SALE",
+              "OFF_SALE"
+            ],
             "title": "Status",
             "default": "ON_SALE"
           },
           "main_image": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 512
               },
               {
                 "type": "null"
@@ -3066,12 +3639,18 @@
         "properties": {
           "level_code": {
             "type": "string",
+            "enum": [
+              "retail",
+              "wholesale",
+              "vip"
+            ],
             "title": "Level Code"
           },
           "price": {
             "anyOf": [
               {
                 "type": "number",
+                "maximum": 99999999.99,
                 "minimum": 0.0
               },
               {
@@ -3092,6 +3671,11 @@
         "properties": {
           "level_code": {
             "type": "string",
+            "enum": [
+              "retail",
+              "wholesale",
+              "vip"
+            ],
             "title": "Level Code"
           },
           "price": {
@@ -3113,6 +3697,7 @@
               "$ref": "#/components/schemas/ProductPriceItem-Input"
             },
             "type": "array",
+            "maxItems": 10,
             "title": "Prices"
           }
         },
@@ -3151,7 +3736,8 @@
           "category_id": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "null"
@@ -3162,7 +3748,9 @@
           "name": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 255,
+                "minLength": 1
               },
               {
                 "type": "null"
@@ -3173,7 +3761,8 @@
           "model": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 128
               },
               {
                 "type": "null"
@@ -3184,7 +3773,8 @@
           "description": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 5000
               },
               {
                 "type": "null"
@@ -3196,6 +3786,7 @@
             "anyOf": [
               {
                 "type": "number",
+                "maximum": 99999999.99,
                 "minimum": 0.0
               },
               {
@@ -3211,6 +3802,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 10000000.0,
                 "minimum": 0.0
               },
               {
@@ -3222,7 +3814,11 @@
           "status": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "enum": [
+                  "ON_SALE",
+                  "OFF_SALE"
+                ]
               },
               {
                 "type": "null"
@@ -3233,7 +3829,8 @@
           "main_image": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 512
               },
               {
                 "type": "null"
@@ -3312,7 +3909,8 @@
           "phone": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 20
               },
               {
                 "type": "null"
@@ -3323,7 +3921,8 @@
           "real_name": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 64
               },
               {
                 "type": "null"
@@ -3352,7 +3951,8 @@
           "phone": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "maxLength": 20
               },
               {
                 "type": "null"

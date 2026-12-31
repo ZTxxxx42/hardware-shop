@@ -6,7 +6,9 @@ from typing import Optional
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
@@ -40,6 +42,23 @@ class Category(IntPkMixin, TimestampMixin, Base):
 
 class Product(IntPkMixin, TimestampMixin, Base):
     __tablename__ = "product"
+    __table_args__ = (
+        CheckConstraint("stock >= 0", name="product_stock_non_negative"),
+        CheckConstraint("retail_price >= 0", name="product_retail_price_non_negative"),
+        Index("ix_product_status_category_id", "status", "category_id", "id"),
+        Index(
+            "ix_product_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+        Index(
+            "ix_product_model_trgm",
+            "model",
+            postgresql_using="gin",
+            postgresql_ops={"model": "gin_trgm_ops"},
+        ),
+    )
 
     category_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("category.id", ondelete="RESTRICT"), nullable=False, index=True
@@ -105,6 +124,7 @@ class ProductPrice(IntPkMixin, TimestampMixin, Base):
     __tablename__ = "product_price"
     __table_args__ = (
         UniqueConstraint("product_id", "level_code", name="uq_product_price_product_level"),
+        CheckConstraint("price >= 0", name="product_price_non_negative"),
     )
 
     # product_id 由复合唯一索引 (product_id, level_code) 覆盖，无需单独索引。

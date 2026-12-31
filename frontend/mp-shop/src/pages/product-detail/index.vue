@@ -13,6 +13,7 @@ import RequestState from '@/components/RequestState.vue'
 
 const cartStore = useCartStore()
 const product = ref<ProductDetail | null>(null)
+const productId = ref<number | null>(null)
 const loading = ref(true)
 const error = ref('')
 const quantity = ref(1)
@@ -20,6 +21,7 @@ const adding = ref(false)
 let requestId = 0
 
 const hasMemberPrice = computed(() => product.value?.price !== product.value?.retail_price)
+const canPurchase = computed(() => Boolean(product.value && product.value.status === 'ON_SALE' && product.value.stock > 0))
 
 async function loadProduct(id: number) {
   const currentRequestId = ++requestId
@@ -39,9 +41,14 @@ async function loadProduct(id: number) {
 }
 
 async function addToCart(goCartAfter: boolean) {
+  if (adding.value) return
   const current = product.value
   if (!current || current.status !== 'ON_SALE') {
     uni.showToast({ title: '该商品暂不可售', icon: 'none' })
+    return
+  }
+  if (current.stock <= 0) {
+    uni.showToast({ title: '该商品暂时缺货', icon: 'none' })
     return
   }
   if (!ensureLogin()) {
@@ -60,16 +67,25 @@ async function addToCart(goCartAfter: boolean) {
     return
   }
   adding.value = true
+  let redirecting = false
   try {
     await cartStore.add(current.id, quantity.value)
     uni.showToast({ title: '已加入购物车', icon: 'success' })
     if (goCartAfter) {
-      setTimeout(() => uni.switchTab({ url: '/pages/cart/index' }), 500)
+      redirecting = true
+      setTimeout(() => {
+        uni.switchTab({
+          url: '/pages/cart/index',
+          complete: () => {
+            adding.value = false
+          },
+        })
+      }, 500)
     }
   } catch (requestError) {
     uni.showToast({ title: getErrorMessage(requestError, '加入购物车失败'), icon: 'none' })
   } finally {
-    adding.value = false
+    if (!redirecting) adding.value = false
   }
 }
 
@@ -77,12 +93,30 @@ function goProducts() {
   uni.navigateTo({ url: '/pages/product/index' })
 }
 
+function goCategoryProducts() {
+  if (product.value?.category_id) {
+    uni.navigateTo({ url: `/pages/product/index?category=${product.value.category_id}` })
+    return
+  }
+  goProducts()
+}
+
+function retryLoad() {
+  if (productId.value) {
+    void loadProduct(productId.value)
+    return
+  }
+  goProducts()
+}
+
 onLoad((options) => {
   const raw = options?.id
   const id = typeof raw === 'string' && raw ? Number(raw) : NaN
   if (Number.isInteger(id) && id > 0) {
+    productId.value = id
     void loadProduct(id)
   } else {
+    productId.value = null
     loading.value = false
     error.value = '商品编号无效，请返回产品中心重新选择'
   }
@@ -98,7 +132,7 @@ onLoad((options) => {
       :empty="!loading && !error"
       loading-text="正在加载商品详情..."
       empty-text="商品不存在或已删除"
-      @retry="product ? loadProduct(product.id) : goProducts()"
+      @retry="retryLoad"
     />
 
     <template v-else>
@@ -140,7 +174,7 @@ onLoad((options) => {
           </view>
           <view class="quick-specs__item">
             <text class="quick-specs__label">所属分类</text>
-            <text class="quick-specs__value quick-specs__link" @tap="goProducts">查看同类 ›</text>
+            <text class="quick-specs__value quick-specs__link" @tap="goCategoryProducts">查看同类 ›</text>
           </view>
         </view>
       </view>
@@ -148,11 +182,11 @@ onLoad((options) => {
       <view class="buy-bar card">
         <view class="buy-bar__qty">
           <text class="buy-bar__label">采购数量</text>
-          <QuantityStepper v-model="quantity" :min="1" :max="product.stock || 1" :disabled="product.status !== 'ON_SALE'" />
+          <QuantityStepper v-model="quantity" :min="1" :max="product.stock || 1" :disabled="!canPurchase" />
         </view>
         <view class="buy-bar__actions">
-          <button class="btn btn-ghost buy-bar__btn" :disabled="adding || product.status !== 'ON_SALE'" @tap="addToCart(false)">加入购物车</button>
-          <button class="btn btn-primary buy-bar__btn" :disabled="adding || product.status !== 'ON_SALE'" @tap="addToCart(true)">立即购买</button>
+          <button class="btn btn-ghost buy-bar__btn" :disabled="adding || !canPurchase" @tap="addToCart(false)">{{ product.stock <= 0 && product.status === 'ON_SALE' ? '暂时缺货' : '加入购物车' }}</button>
+          <button class="btn btn-primary buy-bar__btn" :disabled="adding || !canPurchase" @tap="addToCart(true)">立即购买</button>
         </view>
       </view>
 

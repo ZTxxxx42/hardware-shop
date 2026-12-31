@@ -12,9 +12,6 @@ from app.domain.pricing import resolve_product_price
 from app.models import (  # 由 database agent 提供
     Category,
     Product,
-    ProductImage,
-    ProductPrice,
-    ProductSpec,
 )
 from app.schemas.catalog import (
     CategoryOut,
@@ -33,11 +30,6 @@ ON_SALE_STATUS = "ON_SALE"
 def list_categories(db: Session) -> list[CategoryOut]:
     rows = db.scalars(select(Category).order_by(Category.sort, Category.id)).all()
     return [CategoryOut.model_validate(r) for r in rows]
-
-
-def _price_map(db: Session, product_id: int) -> dict[str, Decimal]:
-    rows = db.scalars(select(ProductPrice).where(ProductPrice.product_id == product_id)).all()
-    return {r.level_code: r.price for r in rows}
 
 
 def _to_brief(

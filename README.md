@@ -1,37 +1,49 @@
 # 恒泰五金 · 在线商贸平台（hardware-shop）
 
-面向五金工具与工业配件的在线商贸平台，采用前后端分离单体分层架构，一套后端同时支撑 **Web 买家端**、**Web 管理端** 与 **微信小程序买家端（uni-app）**，实现零售/批发分级定价、库存预占与超时自动回收、订单履约及支付幂等闭环。
+[![CI](https://github.com/ZTxxxx42/hardware-shop/actions/workflows/ci.yml/badge.svg)](https://github.com/ZTxxxx42/hardware-shop/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+面向五金工具与工业配件的在线商贸平台，采用前后端分离单体分层架构，一套后端同时支撑 **Web 买家端**、**Web 管理端** 与 **微信小程序买家端（uni-app）**，实现零售/批发分级定价、库存预占与超时自动回收、订单履约、可观测性及支付幂等闭环。
+
+## 界面预览
+
+| Web 买家端（shop-web） | 移动端 / 小程序（mp-shop） |
+| :---: | :---: |
+| ![恒泰五金 Web 买家端界面](shots/shop-web-preview.webp) | ![恒泰五金移动端界面](shots/mp-shop-preview.webp) |
 
 ## 核心特性
 
-- **分级定价体系**：游客展示零售价，登录会员按实时客户等级（`retail` / `wholesale` / `vip`）动态取价，下单时锁价固化。
-- **并发安全与库存闭环**：下单与取消均按 `product_id` 升序加行锁（`SELECT ... FOR UPDATE`）防超卖与死锁；内置 `order-expirer` 定时回收超时未支付订单并自动回补预占库存。
-- **支付幂等与安全关闭**：`(order_id, channel)` 唯一约束 + 订单状态机 + 金额/流水号双重核对；未接入真实商户证书前保持安全失败关闭（返回 `503`）。
-- **开箱即用的生产部署**：Docker Compose 一键拉起 `nginx`（多阶段构建双端 Web）+ `api`（Uvicorn 多进程）+ `order-expirer` + `postgres`（16），内置 `/uploads/` 共享持久化卷、接口限流与 `pg_dump` 定时备份脚本。
+- **分级定价体系**：游客展示零售价，登录会员按实时客户等级（`retail` / `wholesale` / `vip`）动态取价，下单时锁价固化；后台支持 `GET /api/admin/prices` 分页聚合查询与 `PUT /api/admin/prices/batch` 事务级批量调价，前端采用整型分（cents）精确计算杜绝浮点误差。
+- **并发安全与库存闭环**：下单按用户购物车行锁 + `product_id` 升序加行锁（`SELECT ... FOR UPDATE`）并支持 `Idempotency-Key` 幂等防重；内置 `order-expirer` 定时循环回收超时未支付订单并自动回补预占库存。
+- **认证安全与支付兜底**：原生 `bcrypt` 哈希 + JWT `token_version` 主动吊销（`POST /api/auth/logout` 及账号注销立即失效）；支付回调按原始请求体与签名头验签（未接入真实商户证书前保持 `503` 安全失败关闭），并配备 `payment_reconciliation` 异常对账表处理取消后迟到支付回调。
+- **生产级可观测性与运维底座**：结构化 JSON 日志 + `X-Request-ID` 链路追踪 + `/livez` / `/readyz` / `/healthz` 健康探针；Docker Compose 网络隔离（`frontend` + `backend internal`）、容器资源限制与日志轮转、Nginx 统一安全头与限流、原子校验 `pg_dump` 定时备份脚本与 GitHub Actions CI。
 
 ## 技术栈
 
 | 模块 | 技术选型 |
 | --- | --- |
 | 后端 | FastAPI + SQLAlchemy 2.0 + PostgreSQL 16 (`psycopg3`) + Alembic + Pydantic v2 + PyJWT + 原生 `bcrypt` |
-| Web 买家端 (`frontend/shop-web`) | Vue 3.5 + TypeScript + Vite 6 + Pinia 3 + Vue Router + Element Plus（按需引入 + `manualChunks` 拆包） |
-| Web 管理端 (`frontend/admin-web`) | Vue 3.5 + TypeScript + Vite 6 + Pinia 3 + Vue Router + Element Plus（`/admin/` 子路径挂载） |
-| 小程序端 (`frontend/mp-shop`) | uni-app（Vue 3 `vue3` 通道）+ Pinia，一套代码编译微信小程序（`mp-weixin`）与 H5 |
-| 部署运维 | Docker Compose + Nginx 1.27 + PostgreSQL `pg_trgm` 全文检索索引 + `deploy/backup-db.sh` |
+| Web 买家端 (`frontend/shop-web`) | Vue 3.5 + TypeScript + Vite 6 + Pinia 3 + Vue Router 4 + Element Plus（按需引入 + `manualChunks` 拆包） |
+| Web 管理端 (`frontend/admin-web`) | Vue 3.5 + TypeScript + Vite 6 + Pinia 2 + Vue Router 4 + Element Plus（`/admin/` 子路径挂载） |
+| 小程序端 (`frontend/mp-shop`) | uni-app（Vue 3）+ Pinia 2 + 分包加载（`subPackages`），一套代码编译微信小程序（`mp-weixin`）与 H5 |
+| 部署与 CI | Docker Compose + Nginx 1.27 + PostgreSQL `pg_trgm` 检索索引 + `deploy/backup-db.sh` + GitHub Actions |
 
 ## 仓库结构
 
 ```text
 hardware-shop/
+├── .github/workflows/      # CI 工作流（后端 pytest/OpenAPI 校验 + 三端前端构建 + Docker 构建验证）
 ├── backend/                # FastAPI 后端（api / services / domain / models / schemas / core / alembic / scripts / tests）
 ├── frontend/
 │   ├── shop-web/           # Web 买家端（默认端口 5173）
 │   ├── admin-web/          # Web 管理端（默认端口 5174，生产挂载 /admin/）
 │   └── mp-shop/            # uni-app 微信小程序与 H5 买家端（H5 端口 5175）
-├── deploy/                 # Nginx 配置、多阶段 Dockerfile、PostgreSQL 定时备份脚本
+├── deploy/                 # Nginx 配置与安全头/路由片段、多阶段 Dockerfile、PostgreSQL 原子备份脚本
 ├── docs/                   # 完整项目文档（总纲见 docs/README.md）
-├── shots/                  # 界面视觉参考截图
-├── docker-compose.yml      # 单机一键编排（nginx + api + order-expirer + db）
+├── shots/                  # 压缩后的 WebP 界面预览图
+├── docker-compose.yml      # 单机生产编排（nginx + api + order-expirer + db，含网络隔离/限流/日志轮转）
+├── up.ps1 / up.sh          # 一键启动脚本（自动初始化 .env 与随机 SECRET_KEY）
+├── LICENSE                 # MIT 开源许可证
 └── CLAUDE.md               # AI 协作开发约定与常用命令
 ```
 
@@ -39,17 +51,13 @@ hardware-shop/
 
 ### 方式一：Docker Compose 一键启动（推荐）
 
-无需宿主机安装 Python 或 Node.js：
+无需宿主机安装 Python 或 Node.js。启动脚本在缺少 `.env` 时会自动复制 `.env.example` 并生成 48 位随机 `SECRET_KEY`（生产环境请同步修改 `POSTGRES_PASSWORD`）：
 
-```bash
-cp .env.example .env        # 生产环境务必修改 SECRET_KEY 与 POSTGRES_PASSWORD
-```
-
-Windows（PowerShell）：
+Windows（PowerShell 5.1 / PowerShell 7）：
 
 ```powershell
 .\up.ps1
-# 若提示禁止运行脚本：powershell -ExecutionPolicy Bypass -File .\up.ps1
+# 若执行策略拦截：powershell -ExecutionPolicy Bypass -File .\up.ps1
 ```
 
 Linux / macOS / Git Bash：
@@ -58,22 +66,23 @@ Linux / macOS / Git Bash：
 ./up.sh
 ```
 
-启动脚本会执行 `docker compose up -d --build`，待 nginx 就绪后在终端直接打印买家端 / 管理端 / API / 上传图片地址与测试账号，无需再查文档；nginx 容器启动时也会把同样的横幅写入日志。
-
-也可以使用原生方式启动：
+也可以使用原生 Docker Compose 启动（需先手动将 `.env` 中的 `SECRET_KEY` 修改为至少 32 位随机密钥）：
 
 ```bash
+cp .env.example .env
+# 编辑 .env：设置 32 位以上 SECRET_KEY 与强 POSTGRES_PASSWORD
 docker compose up -d --build
-docker compose logs nginx    # 查看 nginx 启动横幅（访问地址与测试账号）
+docker compose logs nginx    # 查看 nginx 启动横幅
 ```
 
-首次初始化可按需填充测试种子数据（幂等，启动横幅也会提示）：
+首次初始化开发/演示种子数据（幂等；生产请通过 `SEED_ADMIN_PASSWORD` / `SEED_MEMBER_PASSWORD` 指定强口令）：
 
 ```bash
-docker compose exec api python -m scripts.seed
+docker compose exec -e ALLOW_DEMO_SEED=true api python -m scripts.seed
 ```
 
-默认访问路径（端口由 `.env` 的 `HTTP_PORT` 决定，默认 80；80 时可省略端口）：
+默认访问路径（端口由 `.env` 的 `HTTP_PORT` 决定，默认 80）：
+
 - Web 买家端：`http://localhost/`
 - Web 管理端：`http://localhost/admin/`
 - REST API：`http://localhost/api/...`
@@ -87,30 +96,35 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate              # Linux/macOS: source .venv/bin/activate
 pip install -r requirements-dev.txt
-cp .env.example .env
+cp .env.example .env                # 设置 DEBUG=true 或 32 位以上 SECRET_KEY
 alembic upgrade head
-python -m scripts.seed
+ALLOW_DEMO_SEED=true python -m scripts.seed
 uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 
-# 运行后端单元测试（使用独立 SQLite 内存库，不依赖开发库）
+# 运行后端单元测试与 API 集成测试（独立 SQLite 内存库）
 pytest tests/ -v
 
-# 导出最新 OpenAPI Schema（供三端生成共享 TS 类型）
+# 导出最新 OpenAPI Schema（供三端前端校对接口契约）
 python -m scripts.export_openapi ../docs/api/openapi.json
 
 # 2. 前端各端
-cd frontend/shop-web  && npm install && npm run dev        # 端口 5173
-cd frontend/admin-web && npm install && npm run dev        # 端口 5174（/admin/）
-cd frontend/mp-shop   && npm install && npm run dev:h5     # 端口 5175
+cd frontend/shop-web  && npm ci && npm run dev        # 端口 5173
+cd frontend/admin-web && npm ci && npm run dev        # 端口 5174（/admin/）
+cd frontend/mp-shop   && npm ci && npm run dev:h5     # 端口 5175
 ```
 
-默认测试账号：
+开发环境演示账号（仅在 `ALLOW_DEMO_SEED=true` 或 `DEBUG=true` 首次执行种子脚本时创建）：
+
 - 管理员：`admin / admin123`
 - 批发会员：`member / member123`（等级 `wholesale`）
 
 ## 文档导航
 
 - [文档总纲与完整索引](docs/README.md)
-- [架构设计](docs/architecture/架构设计.md) · [业务合同](docs/business/业务合同.md) · [数据库 Schema](docs/database/schema.md)
-- [REST API 文档](docs/api/api.md) · [OpenAPI 3.1 Schema](docs/api/openapi.json)
+- [架构设计](docs/architecture/架构设计.md) · [目录结构说明](docs/architecture/目录结构说明.md) · [业务合同](docs/business/业务合同.md)
+- [数据库 Schema](docs/database/schema.md) · [REST API 文档](docs/api/api.md) · [OpenAPI 3.1 Schema](docs/api/openapi.json)
 - [部署与运维说明](docs/deployment/部署说明.md) · [变更日志](docs/CHANGELOG.md)
+
+## 开源许可
+
+本项目基于 [MIT License](LICENSE) 开源。

@@ -15,6 +15,7 @@ const rows = ref<Category[]>([])
 const loading = ref(false)
 const loadError = ref('')
 const saving = ref(false)
+const removingId = ref<number | null>(null)
 const dialogVisible = ref(false)
 const editingId = ref<number | null>(null)
 const formRef = ref<FormInstance>()
@@ -31,12 +32,18 @@ async function loadData() {
   loading.value = true
   loadError.value = ''
   try {
-    const [categoryResponse, productResponse] = await Promise.all([
+    const [categoryResponse, firstProducts] = await Promise.all([
       adminApi.getCategories(),
       adminApi.getProducts({ page: 1, page_size: 100 }),
     ])
+    const allProducts = [...firstProducts.data.items]
+    const totalPages = Math.ceil(firstProducts.data.total / 100)
+    for (let page = 2; page <= totalPages; page += 1) {
+      const next = await adminApi.getProducts({ page, page_size: 100 })
+      allProducts.push(...next.data.items)
+    }
     const counts = new Map<number, number>()
-    productResponse.data.items.forEach((item) => counts.set(item.category_id, (counts.get(item.category_id) ?? 0) + 1))
+    allProducts.forEach((item) => counts.set(item.category_id, (counts.get(item.category_id) ?? 0) + 1))
     rows.value = categoryResponse.data.map((item) => mapCategory(item, counts.get(item.id) ?? 0))
   } catch (error) {
     loadError.value = getApiErrorMessage(error) || '分类数据加载失败'
@@ -79,6 +86,7 @@ function toggleStatus() {
   ElMessage.warning('后端分类模型暂无状态字段，启用/停用入口保留为占位')
 }
 async function remove(row: Category) {
+  if (removingId.value !== null) return
   if (rows.value.some((item) => item.parentId === row.id)) {
     ElMessage.warning('请先删除该分类下的子分类')
     return
@@ -89,12 +97,18 @@ async function remove(row: Category) {
   }
   try {
     await ElMessageBox.confirm(`确认删除“${row.name}”？`, '删除分类', { type: 'warning', confirmButtonText: '删除' })
+  } catch {
+    return
+  }
+  removingId.value = row.id
+  try {
     await adminApi.deleteCategory(row.id)
     await loadData()
     ElMessage.success('分类已删除')
   } catch (error) {
-    if (error === 'cancel' || error === 'close') return
     showRequestError(error, '分类删除失败')
+  } finally {
+    removingId.value = null
   }
 }
 onMounted(loadData)

@@ -2,7 +2,7 @@
 from app.models.base import Base
 from app.models.cart import CartItem
 from app.models.catalog import Category, Product, ProductImage, ProductPrice, ProductSpec
-from app.models.order import Order, OrderItem, Payment
+from app.models.order import Order, OrderItem, Payment, PaymentReconciliation
 from app.models.user import Address, CustomerLevel, MemberProfile, User
 
 __all__ = [
@@ -20,4 +20,5 @@ __all__ = [
     "Order",
     "OrderItem",
     "Payment",
+    "PaymentReconciliation",
 ]

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
+import { authApi } from '@/api/auth'
 import { memberApi } from '@/api/member'
 import { getErrorMessage } from '@/api/http'
 import { useUserStore } from '@/store/user'
 import { useCartStore } from '@/store/cart'
+import { goLogin as navigateToLogin } from '@/utils/auth'
 import type { AccountDeletion, Level, Profile } from '@/types/shop'
 import LegalLinks from '@/components/LegalLinks.vue'
 
@@ -15,6 +17,7 @@ const level = ref<Level | null>(null)
 const deletion = ref<AccountDeletion | null>(null)
 const loading = ref(false)
 const deleting = ref(false)
+const loggingOut = ref(false)
 const error = ref('')
 
 function deletionKey(userId: number): string {
@@ -52,23 +55,23 @@ async function loadProfile() {
 }
 
 function goLogin() {
-  uni.navigateTo({ url: '/pages/login/index' })
+  navigateToLogin('/pages/user/index')
 }
 
 function goOrders() {
   if (!userStore.isLoggedIn) {
-    goLogin()
+    navigateToLogin('/packages/orders/index')
     return
   }
-  uni.navigateTo({ url: '/pages/orders/index' })
+  uni.navigateTo({ url: '/packages/orders/index' })
 }
 
 function goAddresses() {
   if (!userStore.isLoggedIn) {
-    goLogin()
+    navigateToLogin('/packages/address/index')
     return
   }
-  uni.navigateTo({ url: '/pages/address/index' })
+  uni.navigateTo({ url: '/packages/address/index' })
 }
 
 function goCart() {
@@ -107,13 +110,20 @@ async function requestAccountDeletion() {
   }
 }
 
-function logout() {
-  userStore.logout()
-  cartStore.clear()
-  profile.value = null
-  level.value = null
-  deletion.value = null
-  uni.showToast({ title: '已退出登录', icon: 'success' })
+async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await authApi.logout().catch(() => {})
+  } finally {
+    userStore.logout()
+    cartStore.clear()
+    profile.value = null
+    level.value = null
+    deletion.value = null
+    loggingOut.value = false
+    uni.showToast({ title: '已退出登录', icon: 'success' })
+  }
 }
 
 onShow(loadProfile)
@@ -143,7 +153,7 @@ onShow(loadProfile)
             </view>
             <text class="profile-card__id">客户编号 / {{ profile.user_id }}</text>
           </view>
-          <button class="profile-card__logout" @tap="logout">退出</button>
+          <button class="profile-card__logout" :disabled="loggingOut" @tap="logout">{{ loggingOut ? '退出中' : '退出' }}</button>
         </view>
 
         <view class="profile-grid">

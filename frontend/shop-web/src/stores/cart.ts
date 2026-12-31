@@ -9,8 +9,15 @@ export const useCartStore = defineStore('cart', () => {
   const freightAmount = ref('0')
   const totalAmount = ref('0')
   const loading = ref(false)
+  let mutationChain: Promise<unknown> = Promise.resolve()
 
   const totalQuantity = computed(() => items.value.reduce((sum, item) => sum + item.quantity, 0))
+
+  function enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
+    const next = mutationChain.then(task, task)
+    mutationChain = next.then(() => undefined, () => undefined)
+    return next
+  }
 
   function applySummary(summary: CartSummary) {
     items.value = summary.items
@@ -36,15 +43,21 @@ export const useCartStore = defineStore('cart', () => {
   }
 
   async function add(productId: number, quantity = 1) {
-    applySummary(await cartApi.addItem(productId, quantity))
+    await enqueueMutation(async () => {
+      applySummary(await cartApi.addItem(productId, quantity))
+    })
   }
 
   async function updateQuantity(itemId: number, quantity: number) {
-    applySummary(await cartApi.updateItem(itemId, quantity))
+    await enqueueMutation(async () => {
+      applySummary(await cartApi.updateItem(itemId, quantity))
+    })
   }
 
   async function remove(itemId: number) {
-    applySummary(await cartApi.removeItem(itemId))
+    await enqueueMutation(async () => {
+      applySummary(await cartApi.removeItem(itemId))
+    })
   }
 
   return { items, productAmount, freightAmount, totalAmount, totalQuantity, loading, load, add, updateQuantity, remove, clear }

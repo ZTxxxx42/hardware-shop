@@ -1,22 +1,35 @@
 # 五金商贸 MVP · 单机 Docker Compose
-# 拓扑:nginx(静态 + 反代) -> api(FastAPI + uvicorn) -> db(PostgreSQL 16)
+# 拓扑: nginx(静态 + 反代, frontend 网) -> api(FastAPI + uvicorn, frontend + backend 网) -> db(PostgreSQL 16, backend 内网)
+#       order-expirer(超时订单回收, backend 内网) -> db
 # 显式项目名(目录为中文时 Compose 无法自动推导,必须指定)
 name: hardware-shop
 # 用法:
-#   1) cp .env.example .env 并按环境修改(密钥/口令只经 .env 注入,不进镜像)
-#   2) docker compose up -d --build
-#      # 一键:后端镜像 + 两个前端多阶段构建 + nginx + postgres,无需宿主机 Node/npm
+#   Windows: .\up.ps1  (自动生成 .env 与随机 SECRET_KEY 并启动)
+#   Linux/macOS: ./up.sh
+#   或手动: cp .env.example .env（修改 SECRET_KEY>=32 位与 POSTGRES_PASSWORD）&& docker compose up -d --build
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   db:
     image: postgres:16
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-hardware_shop}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - backend
     # 默认不向宿主机暴露 5432;需本地直连调试时取消注释
     # ports:
     #   - "${POSTGRES_PORT:-5432}:5432"
@@ -28,44 +41,86 @@ services:
       start_period: 10s
 
   api:
+    image: hardware-shop-api:local
     build:
       context: ./backend
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
     environment:
       DEBUG: ${DEBUG:-false}
       SECRET_KEY: ${SECRET_KEY:-please-change-me}
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-hardware_shop}
       CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost","http://127.0.0.1"]}'
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
+      ORDER_UNPAID_EXPIRE_MINUTES: ${ORDER_UNPAID_EXPIRE_MINUTES:-30}
+      ENABLE_GZIP: ${ENABLE_GZIP:-false}
       WECHAT_MP_APPID: ${WECHAT_MP_APPID:-}
       WECHAT_MP_APPSECRET: ${WECHAT_MP_APPSECRET:-}
       WECHAT_PAY_API_V3_KEY: ${WECHAT_PAY_API_V3_KEY:-}
       ALIPAY_APP_PRIVATE_KEY: ${ALIPAY_APP_PRIVATE_KEY:-}
       SEED_DATA: ${SEED_DATA:-false}
+      ALLOW_DEMO_SEED: ${ALLOW_DEMO_SEED:-false}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      SEED_MEMBER_PASSWORD: ${SEED_MEMBER_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy
     volumes:
       - uploads_data:/app/uploads
+    networks:
+      - frontend
+      - backend
     # 默认仅内网;需宿主机直连调试时取消注释
     # ports:
     #   - "${API_PORT:-8000}:8000"
 
   order-expirer:
-    build:
-      context: ./backend
+    # 复用 api 构建的本地镜像，避免重复构建 ./backend
+    image: hardware-shop-api:local
+    pull_policy: never
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 64
     entrypoint: ["sh", "-c"]
-    command: ["while true; do python -m scripts.expire_orders || true; sleep 300; done"]
-    # 该容器不运行 uvicorn,关闭后端镜像继承的 8000 端口健康检查
+    command:
+      - |
+        STOP=0
+        trap 'echo "[order-expirer] 收到停止信号，准备退出"; STOP=1' TERM INT
+        while [ "$$STOP" -eq 0 ]; do
+          if python -m scripts.expire_orders; then
+            touch /tmp/expirer.heartbeat
+          else
+            echo "[order-expirer] ERROR: expire_orders 执行失败，退出码=$$?" >&2
+          fi
+          i=0
+          while [ "$$STOP" -eq 0 ] && [ "$$i" -lt 300 ]; do
+            sleep 1
+            i=$$((i + 1))
+          done
+        done
+        echo "[order-expirer] 已安全退出"
     healthcheck:
-      disable: true
+      test: ["CMD-SHELL", "test -f /tmp/expirer.heartbeat && test $$(( $$(date +%s) - $$(stat -c %Y /tmp/expirer.heartbeat) )) -lt 660"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-hardware_shop}
       ORDER_UNPAID_EXPIRE_MINUTES: ${ORDER_UNPAID_EXPIRE_MINUTES:-30}
     depends_on:
       db:
         condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - backend
 
   nginx:
     build:
@@ -75,9 +130,15 @@ services:
         # 同源部署默认 /;前后端分离时在 .env 覆盖为完整 HTTPS API 域名
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/}
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
     environment:
       # 宿主机映射端口，供容器启动横幅拼出可访问 URL（80 时省略端口）
       PUBLIC_HTTP_PORT: ${HTTP_PORT:-80}
+      # 是否在容器启动横幅输出默认演示账号（生产保持 false）
+      SHOW_DEMO_CREDENTIALS: ${SHOW_DEMO_CREDENTIALS:-false}
     ports:
       - "${HTTP_PORT:-80}:80"
       # HTTPS:证书就绪后取消注释(步骤见 docs/deployment/部署说明.md)
@@ -86,9 +147,24 @@ services:
       - uploads_data:/usr/share/nginx/uploads:ro
       # HTTPS 启用时,证书运行时挂载(不烘焙进镜像):
       # - ./deploy/certs:/etc/nginx/certs:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/nginx-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     depends_on:
       api:
         condition: service_healthy
+    networks:
+      - frontend
+
+networks:
+  frontend:
+    driver: bridge
+  backend:
+    driver: bridge
+    internal: true
 
 volumes:
   postgres_data:

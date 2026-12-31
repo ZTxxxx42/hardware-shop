@@ -17,7 +17,7 @@ export interface Product {
   categoryId: number
   categoryName: string
   model: string
-  retailPrice: number
+  retailPrice: string
   stock: number
   status: ProductStatus
   mainImage: string
@@ -38,9 +38,9 @@ export interface OrderItem {
   id: number
   productName: string
   model?: string
-  price: number
+  price: string
   quantity: number
-  subtotal: number
+  subtotal: string
 }
 
 export interface Order {
@@ -49,9 +49,9 @@ export interface Order {
   customerName?: string
   level?: CustomerLevel
   status: OrderStatus
-  productAmount: number
-  freightAmount: number
-  totalAmount: number
+  productAmount: string
+  freightAmount: string
+  totalAmount: string
   items: OrderItem[]
   receiver?: string
   phone?: string
@@ -69,9 +69,9 @@ export interface Payment {
   orderId?: number
   orderNo: string
   tradeNo: string
-  channel: 'wechat' | 'alipay'
-  amount: number
-  orderAmount: number | null
+  channel: 'wechat' | 'alipay' | string
+  amount: string
+  orderAmount: string | null
   status: 'SUCCESS' | 'PENDING' | 'FAILED' | 'CLOSED'
   createdAt?: string
   paidAt?: string

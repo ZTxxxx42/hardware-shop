@@ -1,6 +1,24 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ArrowRight } from '@element-plus/icons-vue'
 import heroUrl from '@/assets/scenes/hero-industrial.webp'
+
+const media = typeof window !== 'undefined' ? window.matchMedia('(max-width: 767px)') : null
+const isMobile = ref(media ? media.matches : false)
+
+function handleViewport(event: MediaQueryListEvent) {
+  isMobile.value = event.matches
+}
+
+onMounted(() => {
+  if (!media) return
+  isMobile.value = media.matches
+  media.addEventListener('change', handleViewport)
+})
+
+onBeforeUnmount(() => {
+  media?.removeEventListener('change', handleViewport)
+})
 
 const slides = [
   { title: '精工五金', accent: '助力高效生产', subtitle: '一站式工业五金采购平台', action: '立即选购', to: '/products' },
@@ -17,7 +35,7 @@ const metrics = [
 
 <template>
   <section class="hero-section" aria-label="恒泰五金一站式采购平台">
-    <div class="desktop-hero">
+    <div v-if="!isMobile" class="desktop-hero">
       <img
         class="hero-backdrop"
         :src="heroUrl"
@@ -45,14 +63,14 @@ const metrics = [
       </div>
     </div>
 
-    <div class="mobile-hero container">
+    <div v-else class="mobile-hero container">
       <el-carousel height="100%" :interval="5000" arrow="never" pause-on-hover>
-        <el-carousel-item v-for="slide in slides" :key="slide.title">
+        <el-carousel-item v-for="(slide, index) in slides" :key="slide.title">
           <div class="mobile-slide">
-            <img class="mobile-slide__bg" :src="heroUrl" alt="" width="1344" height="756" fetchpriority="high" />
+            <img class="mobile-slide__bg" :src="heroUrl" alt="" width="1344" height="756" :fetchpriority="index === 0 ? 'high' : 'auto'" />
             <div class="mobile-slide__shade" aria-hidden="true"></div>
             <div class="mobile-slide__content">
-              <h1>{{ slide.title }}<br /><em>{{ slide.accent }}</em></h1>
+              <component :is="index === 0 ? 'h1' : 'h2'" class="mobile-slide__heading">{{ slide.title }}<br /><em>{{ slide.accent }}</em></component>
               <p><span></span>{{ slide.subtitle }}<span></span></p>
               <RouterLink :to="slide.to">{{ slide.action }}<el-icon><ArrowRight /></el-icon></RouterLink>
             </div>
@@ -88,8 +106,8 @@ const metrics = [
   .mobile-slide__bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 75% center; }
   .mobile-slide__shade { position: absolute; inset: 0; background: linear-gradient(95deg, rgb(11 27 46 / 95%) 0%, rgb(15 44 82 / 78%) 52%, rgb(11 27 46 / 16%) 100%); }
   .mobile-slide__content { position: relative; z-index: 1; display: flex; height: 100%; flex-direction: column; align-items: flex-start; justify-content: center; padding: 22px; color: #fff; }
-  .mobile-slide h1 { font-size: clamp(24px, 6.8vw, 30px); font-weight: 800; line-height: 1.32; letter-spacing: .02em; }
-  .mobile-slide h1 em { color: #60a5fa; font-style: normal; }
+  .mobile-slide__heading { font-size: clamp(24px, 6.8vw, 30px); font-weight: 800; line-height: 1.32; letter-spacing: .02em; }
+  .mobile-slide__heading em { color: #60a5fa; font-style: normal; }
   .mobile-slide p { display: flex; align-items: center; gap: 7px; margin: 10px 0 18px; color: #dbeafe; font-size: 12px; white-space: nowrap; }
   .mobile-slide p span { width: 10px; height: 1px; background: rgb(255 255 255 / 45%); }
   .mobile-slide a { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 18px; border: 1px solid rgb(255 255 255 / 22%); border-radius: 999px; color: #fff; background: linear-gradient(120deg, var(--brand), #2970ff); box-shadow: 0 6px 16px rgb(21 94 239 / 32%); font-size: 13px; font-weight: 600; }
@@ -98,5 +116,5 @@ const metrics = [
   .mobile-hero :deep(.el-carousel__indicator--horizontal) { padding: 8px 3px; }
   .mobile-hero :deep(.el-carousel__button) { background: #fff; }
 }
-@media (max-width: 360px) { .mobile-hero { height: 232px; } .mobile-slide__content { padding: 17px; } .mobile-slide h1 { font-size: 23px; } }
+@media (max-width: 360px) { .mobile-hero { height: 232px; } .mobile-slide__content { padding: 17px; } .mobile-slide__heading { font-size: 23px; } }
 </style>

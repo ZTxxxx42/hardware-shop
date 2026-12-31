@@ -1,7 +1,9 @@
 import axios from 'axios'
 
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://127.0.0.1:8000'
+
 const http = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000',
+  baseURL: API_BASE_URL,
   timeout: 10000,
   headers: { 'Content-Type': 'application/json' },
 })
@@ -12,13 +14,17 @@ http.interceptors.request.use((config) => {
   return config
 })
 
+const SKIP_AUTH_EVENT_URLS = ['/api/auth/login', '/api/auth/logout']
+
 http.interceptors.response.use(
   (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
-      localStorage.removeItem('admin_access_token')
-      localStorage.removeItem('admin_user')
-      if (window.location.pathname !== '/login') window.location.replace('/login')
+      const requestUrl = error.config?.url ?? ''
+      const shouldSkip = SKIP_AUTH_EVENT_URLS.some((path) => requestUrl.endsWith(path))
+      if (!shouldSkip) {
+        window.dispatchEvent(new Event('admin-auth:unauthorized'))
+      }
     }
     return Promise.reject(error)
   },

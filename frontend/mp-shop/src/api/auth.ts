@@ -8,6 +8,9 @@ export const authApi = {
   wechatLogin(data: { code: string }): Promise<TokenResponse> {
     return request<TokenResponse>({ url: '/api/auth/wechat/login', method: 'POST', data })
   },
+  logout(): Promise<{ detail: string }> {
+    return request<{ detail: string }>({ url: '/api/auth/logout', method: 'POST' })
+  },
   me(): Promise<AuthUser> {
     return request<AuthUser>({ url: '/api/auth/me' })
   },

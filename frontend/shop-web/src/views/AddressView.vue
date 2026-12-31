@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Edit, Location, Plus } from '@element-plus/icons-vue'
@@ -8,14 +9,25 @@ import { getErrorMessage } from '@/api/http'
 import type { Address } from '@/types/shop'
 import RequestState from '@/components/RequestState.vue'
 
+const route = useRoute()
+const router = useRouter()
 const addresses = ref<Address[]>([])
 const loading = ref(true)
 const error = ref('')
 const dialogOpen = ref(false)
 const submitting = ref(false)
+const removingId = ref<number | null>(null)
 const editingId = ref<number | null>(null)
 const formRef = ref<FormInstance>()
 const form = reactive({ receiver: '', phone: '', region: '', detail: '' })
+
+const safeRedirect = computed(() => {
+  const raw = route.query.redirect
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//')) {
+    return raw
+  }
+  return ''
+})
 
 const rules: FormRules = {
   receiver: [{ required: true, message: '请输入收货人姓名', trigger: 'blur' }],
@@ -59,6 +71,7 @@ function openEdit(address: Address) {
 }
 
 async function submit() {
+  if (submitting.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
   submitting.value = true
@@ -68,6 +81,7 @@ async function submit() {
     region: form.region.trim(),
     detail: form.detail.trim(),
   }
+  const isCreating = editingId.value === null
   try {
     if (editingId.value) {
       await memberApi.updateAddress(editingId.value, payload)
@@ -77,6 +91,10 @@ async function submit() {
       ElMessage.success('地址已添加')
     }
     dialogOpen.value = false
+    if (isCreating && safeRedirect.value) {
+      await router.push(safeRedirect.value)
+      return
+    }
     await loadAddresses()
   } catch (requestError) {
     ElMessage.error(getErrorMessage(requestError, '保存地址失败，请稍后重试'))
@@ -86,6 +104,7 @@ async function submit() {
 }
 
 async function removeAddress(address: Address) {
+  if (removingId.value !== null) return
   try {
     await ElMessageBox.confirm(`确定删除“${address.receiver}”的收货地址吗？`, '删除地址', {
       type: 'warning',
@@ -95,12 +114,15 @@ async function removeAddress(address: Address) {
   } catch {
     return
   }
+  removingId.value = address.id
   try {
     await memberApi.removeAddress(address.id)
     ElMessage.success('地址已删除')
     await loadAddresses()
   } catch (requestError) {
     ElMessage.error(getErrorMessage(requestError, '删除地址失败，请稍后重试'))
+  } finally {
+    removingId.value = null
   }
 }
 
@@ -133,7 +155,7 @@ onMounted(loadAddresses)
           </div>
           <div class="address-actions">
             <el-button text type="primary" :icon="Edit" @click="openEdit(address)">编辑</el-button>
-            <el-button text type="danger" @click="removeAddress(address)">删除</el-button>
+            <el-button text type="danger" :loading="removingId === address.id" @click="removeAddress(address)">删除</el-button>
           </div>
         </article>
       </div>

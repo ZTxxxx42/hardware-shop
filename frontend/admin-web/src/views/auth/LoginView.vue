@@ -14,7 +14,8 @@ const route = useRoute()
 const auth = useAuthStore()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
-const form = reactive({ username: 'admin', password: 'admin123' })
+const showDemoHint = import.meta.env.DEV || import.meta.env.VITE_SHOW_DEMO_HINT === 'true'
+const form = reactive({ username: '', password: '' })
 const rules: FormRules<typeof form> = {
   username: [{ required: true, message: '请输入管理员账号', trigger: 'blur' }],
   password: [
@@ -22,15 +23,21 @@ const rules: FormRules<typeof form> = {
     { min: 6, message: '密码至少 6 位', trigger: 'blur' },
   ],
 }
+function safeRedirectPath(raw: unknown): string {
+  if (typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') && raw !== '/login') {
+    return raw
+  }
+  return '/products'
+}
 async function submit() {
+  if (loading.value) return
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
   loading.value = true
   try {
-    await auth.login(form.username, form.password)
+    await auth.login(form.username.trim(), form.password)
     ElMessage.success('登录成功')
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/products'
-    await router.replace(redirect)
+    await router.replace(safeRedirectPath(route.query.redirect))
   } catch (error) {
     showRequestError(error, '登录失败，请检查账号与密码')
   } finally {
@@ -68,7 +75,7 @@ async function submit() {
           </el-form-item>
           <el-button class="login-button" type="primary" native-type="submit" :loading="loading">登录管理后台</el-button>
         </el-form>
-        <div class="demo-note"><strong>管理员登录</strong><span>使用后端管理员账号 admin，密码 admin123。登录状态由 JWT 凭证维持。</span></div>
+        <div v-if="showDemoHint" class="demo-note"><strong>开发环境提示</strong><span>默认演示账号 admin / admin123（仅开发环境展示）。</span></div>
       </div>
       <footer>恒泰五金商贸 · MVP</footer>
     </section>

@@ -23,6 +23,9 @@ def get_db() -> Generator[Session, None, None]:
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
@@ -46,12 +49,20 @@ def _auth_user_from_credentials(
     if user_id <= 0:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "登录凭证无效或已过期")
 
+    raw_tv = payload.get("tv")
+    if isinstance(raw_tv, bool) or not isinstance(raw_tv, int):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "登录凭证无效或已过期")
+
     # 使用 joinedload 预加载 profile，避免每次鉴权产生额外懒加载 SQL
     user = db.scalars(
         select(User).options(joinedload(User.profile)).where(User.id == user_id)
     ).first()
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "用户不存在")
+    if not user.is_active or user.deletion_status == "PENDING":
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "账号已停用或正在注销中")
+    if raw_tv != user.token_version:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "登录状态已失效，请重新登录")
 
     level_code = getattr(getattr(user, "profile", None), "level_code", None)
     return AuthUser(
@@ -60,6 +71,7 @@ def _auth_user_from_credentials(
         role=user.role,
         level_code=level_code,
         phone=getattr(user, "phone", None),
+        token_version=user.token_version,
     )
 
 
